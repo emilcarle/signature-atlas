@@ -50,6 +50,8 @@ import {
   MAP_LABEL_MAX,
   MAP_LABEL_WIDTH_PX,
   POLYGON_CLOSE_PX,
+  STAND_IN_LEVEL_STEP,
+  STAND_IN_MARGIN_SHARE,
   TILE_FADE_S,
   TILE_LOAD_DELAY_MS,
   TILE_REVEAL_WAIT_MS,
@@ -186,7 +188,12 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
   const props = getSearchProps(app, now);
   const drawnClasses = new Set<TileClasses>();
   const paintsClasses = CLASS_OVERLAYS.includes(app.overlay);
-  const getTileProps = (tile: CodeTile, fade: number): CodeExtensionProps => {
+  const resolutionShare = app.scene.getResolutionShare();
+  const getTileProps = (
+    tile: CodeTile,
+    fade: number,
+    coverFade: number,
+  ): CodeExtensionProps => {
     // Only the class overlays need the tile's classes
     const tileClasses = paintsClasses ? getTileClasses(app, tile) : null;
     if (tileClasses) {
@@ -196,15 +203,19 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
       ...props,
       classTexture: tileClasses?.texture ?? gpu?.emptyClasses ?? null,
       contentOpacity: opacity * fade,
+      resolutionShare,
+      coverFade,
     };
   };
-  const loadedLayer = (tile: CodeTile, fade = 1) =>
+  const loadedLayer = (tile: CodeTile, fade = 1, coverFade = 0) =>
     codeTileLayer(
       tile,
       getTileBounds(metadata, tile.level, tile.col, tile.row),
-      getTileProps(tile, fade),
+      getTileProps(tile, fade, coverFade),
     );
-  const standInLayers = (col: number, row: number): Layer[] => {
+  // Stand-ins for a tile of the view, which fade out while that tile fades in by
+  // coverFade
+  const standInLayers = (col: number, row: number, coverFade = 0): Layer[] => {
     const children = map.level > 0 ? getChildTiles(col, row) : [];
     const loadedChildren = children
       .map(([childCol, childRow]) =>
@@ -215,7 +226,7 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
           child !== undefined && child.shownAt <= now,
       );
     const childLayers = loadedChildren.map((child) =>
-      loadedLayer(child, getTileFade(child.shownAt, now)),
+      loadedLayer(child, getTileFade(child.shownAt, now), coverFade),
     );
     if (children.length > 0 && loadedChildren.length === children.length) {
       return childLayers;
@@ -231,7 +242,7 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
             col,
             row,
             getTileBounds(metadata, map.level, col, row),
-            getTileProps(standIn, 1),
+            getTileProps(standIn, 1, coverFade),
           ),
         ]
       : [];
@@ -246,7 +257,12 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
     // A coarser tile shows its classes underneath until the tile has its own. Its
     // classes are asked for first, since stand-ins are drawn first.
     const waitsForClasses = paintsClasses && areTileClassesPending(app, tile);
-    const under = fade < 1 || waitsForClasses ? standInLayers(col, row) : [];
+    // Stand-ins fade out under the tile only while it shows the same as them, not while
+    // it still waits for its classes
+    const under =
+      fade < 1 || waitsForClasses
+        ? standInLayers(col, row, waitsForClasses ? 0 : fade)
+        : [];
     return [...under, loadedLayer(tile, under.length > 0 ? fade : 1)];
   });
   freeUnusedTileClasses(app, drawnClasses);
@@ -344,6 +360,25 @@ export function loadTiles(app: App): void {
   if (!gpu) {
     return;
   }
+  // The view grown by a margin on each side, where coarser tiles stand in for tiles that
+  // a pan brings into view before they load
+  const [left, bottom, right, top] = map.view;
+  const marginX = STAND_IN_MARGIN_SHARE * (right - left);
+  const marginY = STAND_IN_MARGIN_SHARE * (top - bottom);
+  const surroundings: Bounds = [
+    left - marginX,
+    bottom - marginY,
+    right + marginX,
+    top + marginY,
+  ];
+  const standInLevel = Math.min(
+    map.level + STAND_IN_LEVEL_STEP,
+    app.coarsestLevel,
+  );
+  const standInZoom = Math.max(
+    map.imageryZoom - STAND_IN_LEVEL_STEP,
+    app.backdropZoom,
+  );
   const requestCodeTile = (level: number, col: number, row: number) => ({
     key: getTileKey(level, col, row),
     load: (signal: AbortSignal) =>
@@ -352,6 +387,9 @@ export function loadTiles(app: App): void {
   app.codeTiles.need([
     ...map.neededCodeTiles.map(([col, row]) =>
       requestCodeTile(map.level, col, row),
+    ),
+    ...findVisibleTiles(metadata, standInLevel, surroundings).map(
+      ([col, row]) => requestCodeTile(standInLevel, col, row),
     ),
     ...metadata.tiles[app.coarsestLevel].map(([col, row]) =>
       requestCodeTile(app.coarsestLevel, col, row),
@@ -365,6 +403,12 @@ export function loadTiles(app: App): void {
     ...map.neededImageryTiles.map(([x, y]) =>
       requestImageryTile(map.imageryZoom, x, y),
     ),
+    ...findImageryTiles(
+      app.projection,
+      app.rasterBounds,
+      surroundings,
+      standInZoom,
+    ).map(([x, y]) => requestImageryTile(standInZoom, x, y)),
     ...app.backdropTiles.map(([x, y]) =>
       requestImageryTile(app.backdropZoom, x, y),
     ),

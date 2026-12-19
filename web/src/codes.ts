@@ -43,6 +43,9 @@ export type SearchProps = {
 export type CodeExtensionProps = SearchProps & {
   classTexture: Texture | null;
   contentOpacity: number;
+  resolutionShare: number;
+  // Fade of the tile drawn over a stand-in tile, 0 when no tile fades in over it
+  coverFade?: number;
   insideArea?: boolean;
   textureOffset?: [number, number];
   textureScale?: number;
@@ -70,6 +73,8 @@ type CodeUniforms = {
   previousSearched: number;
   overlay: number;
   contentOpacity: number;
+  resolutionShare: number;
+  coverFade: number;
   insideArea: number;
 };
 type CodeBindings = {
@@ -146,6 +151,8 @@ layout(std140) uniform codesUniforms {
   int previousSearched;
   int overlay;
   float contentOpacity;
+  float resolutionShare;
+  float coverFade;
   int insideArea;
 } codes;
 
@@ -238,7 +245,9 @@ const codesModule = {
     "fs:DECKGL_FILTER_COLOR": `
       ivec2 size = textureSize(codes_tileTexture, 0);
       vec2 position = (codes.textureOffset + geometry.uv * codes.textureScale) * vec2(size);
-      vec2 footprint = fwidth(position);
+      // Measure the screen pixel's footprint at full resolution, so that the scene drawn
+      // at a lower resolution lights as many pixels as at full resolution
+      vec2 footprint = fwidth(position) * codes.resolutionShare;
       ivec2 first = ivec2(ceil(position - 0.5 * footprint - 0.5));
       ivec2 last = ivec2(floor(position + 0.5 * footprint - 0.5));
       ivec2 under = ivec2(floor(position));
@@ -312,6 +321,11 @@ const codesModule = {
         inside = smoothstep(0.5 - softness, 0.5 + softness, areaShare);
       }
       color = codes_over(vec4(codes.backgroundColor.rgb, 1.0 - inside), content);
+      // A stand-in fades out while a tile fades in over it with the same alpha. Together
+      // the two keep that alpha, where two translucent layers would add up to more.
+      if (codes.coverFade > 0.0 && color.a < 1.0) {
+        color.a *= (1.0 - codes.coverFade) / (1.0 - color.a * codes.coverFade);
+      }
     `,
   },
   uniformTypes: {
@@ -335,6 +349,8 @@ const codesModule = {
     previousSearched: "i32",
     overlay: "i32",
     contentOpacity: "f32",
+    resolutionShare: "f32",
+    coverFade: "f32",
     insideArea: "i32",
   },
   getUniforms: (props?: Partial<CodeUniforms & CodeBindings>) => props ?? {},
@@ -371,6 +387,8 @@ export class CodeExtension extends LayerExtension {
     ...searchDefaults,
     classTexture: null,
     contentOpacity: 1,
+    resolutionShare: 1,
+    coverFade: 0,
     insideArea: false,
     textureOffset: [0, 0],
     textureScale: 1,
@@ -418,6 +436,8 @@ export class CodeExtension extends LayerExtension {
         previousSearched: props.previousSearched ? 1 : 0,
         overlay: OVERLAYS.indexOf(props.overlay),
         contentOpacity: props.contentOpacity,
+        resolutionShare: props.resolutionShare,
+        coverFade: props.coverFade ?? 0,
         insideArea: props.insideArea ? 1 : 0,
         backgroundColor: toVec4(BACKGROUND_COLOR),
         accentColor: toVec4(props.accentColor),

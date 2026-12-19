@@ -138,6 +138,7 @@ export type Scene = {
   setCamera: (viewState: OrbitViewState) => void;
   makeViewport: (viewState: OrbitViewState) => Viewport | null;
   markMoving: () => void;
+  getResolutionShare: () => number;
 };
 
 export function createScene(
@@ -145,6 +146,7 @@ export function createScene(
   onDeviceInitialized: (device: Device) => void,
   pointerHandlers: PointerHandlers,
   onViewportChange: (viewport: Viewport) => void,
+  onFullResolution: () => void,
 ): Scene {
   const view = new OrbitView({ orbitAxis: "Z", fovy: 30 });
   let viewState = mapViewState(bounds);
@@ -169,6 +171,8 @@ export function createScene(
     restTimer = window.setTimeout(() => {
       moving = false;
       deck.setProps({ useDevicePixels: true });
+      // The canvas takes its new size only when the scene is drawn again
+      onFullResolution();
     }, MOVING_REST_MS);
   };
   const deck: Deck<OrbitView> = new Deck({
@@ -202,6 +206,7 @@ export function createScene(
         viewState: cameraViewState,
       }),
     markMoving,
+    getResolutionShare: () => (moving ? MOVING_RESOLUTION_SHARE : 1),
   };
 }
 

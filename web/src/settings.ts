@@ -40,6 +40,10 @@ export const TILE_FADE_S = 0.4;
 // at full resolution once the view has rested for MOVING_REST_MS
 export const MOVING_RESOLUTION_SHARE = 0.5;
 export const MOVING_REST_MS = 200;
+// Tiles this many levels coarser are loaded for the view and a margin around it (a share
+// of the view's size on each side), to stand in for tiles that a pan brings into view
+export const STAND_IN_LEVEL_STEP = 2;
+export const STAND_IN_MARGIN_SHARE = 0.5;
 export const CODE_TEXTURE_WIDTH = 4096;
 
 export const EOX_TILE_URL =

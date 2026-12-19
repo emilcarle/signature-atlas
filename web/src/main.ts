@@ -170,6 +170,7 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
         placeOverlays(app);
       }
     },
+    () => app.draw(),
   );
   const onError = (error: unknown) =>
     showToast(error instanceof Error ? error.message : String(error));
