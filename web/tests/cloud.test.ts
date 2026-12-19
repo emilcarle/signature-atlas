@@ -7,6 +7,7 @@ import {
 import { expect, test } from "vitest";
 import type { CloudResult } from "../src/api";
 import { createPositionTexture, stretchSimilarityAxis } from "../src/cloud";
+import { buildHaloData, type CloudData } from "../src/scene";
 
 test("each code's three float32 positions reach the GPU in a texel of their own, in code order", async () => {
   const positions = Float32Array.from([1, -1, 0.5, 0.5, 0, 1.25]);
@@ -55,4 +56,35 @@ test("a stretched similarity axis puts the slider's 100 % at its left end and 0 
   // The other axes keep their places
   expect([...stretched.positions.subarray(1, 3)]).toEqual([7, 8]);
   expect(stretched.axisRamp).toEqual([0.5, 1.5]);
+});
+
+test("the halo holds the selected points alone, each with its values and its index in the cloud", () => {
+  // Three points, of which the first and the third are selected
+  const data: CloudData = {
+    length: 3,
+    attributes: {
+      getPosition: {
+        value: Float32Array.from([0, 0, 0, 1, 1, 1, 2, 2, 2]),
+        size: 3,
+      },
+      getClasses: {
+        value: Uint8Array.from([5, 50, 6, 60, 7, 70]),
+        size: 2,
+        normalized: true,
+      },
+      getPointIndex: { value: Float32Array.from([0, 1, 2]), size: 1 },
+    },
+  };
+
+  const halo = buildHaloData(data, Float32Array.from([1, 0, 1]));
+
+  expect(halo?.length).toBe(2);
+  expect([...(halo?.attributes.getPosition.value ?? [])]).toEqual([
+    0, 0, 0, 2, 2, 2,
+  ]);
+  expect(halo?.attributes.getClasses.value).toEqual(
+    Uint8Array.from([5, 50, 7, 70]),
+  );
+  expect(halo?.attributes.getClasses.normalized).toBe(true);
+  expect([...(halo?.attributes.getPointIndex.value ?? [])]).toEqual([0, 2]);
 });

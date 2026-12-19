@@ -16,7 +16,7 @@ import {
 import { createClassTexture } from "./codes";
 import { blink } from "./feedback";
 import type { LabelClass } from "./release";
-import { buildCloudData } from "./scene";
+import { replaceCloudAttribute } from "./scene";
 import {
   AREA_ID,
   CLASS_OVERLAYS,
@@ -251,7 +251,11 @@ function updatePointClasses(app: App): void {
       cloud.classShares = getClassShares(pointClasses);
       cloud.shownClasses = shown;
       cloud.classPlaces = null;
-      cloud.data = buildCloudData(cloud.points, cloud.selected, pointClasses);
+      cloud.data = replaceCloudAttribute(cloud.data, "getClasses", {
+        value: pointClasses,
+        size: 2,
+        normalized: true,
+      });
       app.onChange();
       animate(app);
     })

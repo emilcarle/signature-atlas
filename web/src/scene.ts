@@ -250,6 +250,7 @@ export function codeTileLayer(
     parameters: onTop,
     extensions: [new CodeExtension()],
     ...props,
+    insideArea: tile.insideArea,
   });
 }
 
@@ -269,6 +270,7 @@ export function standInLayer(
     parameters: onTop,
     extensions: [new CodeExtension()],
     ...props,
+    insideArea: tile.insideArea,
     textureOffset: [col * share - tile.col, row * share - tile.row],
     textureScale: share,
   });
@@ -470,12 +472,15 @@ export function cloudHoverLayer(place: Place): ScatterplotLayer<Place> {
   });
 }
 
+export type CloudAttribute = {
+  value: Float32Array | Uint8Array;
+  size: number;
+  normalized?: boolean;
+};
+
 export type CloudData = {
   length: number;
-  attributes: Record<
-    string,
-    { value: Float32Array | Uint8Array; size: number; normalized?: boolean }
-  >;
+  attributes: Record<string, CloudAttribute>;
 };
 
 export function buildCloudData(
@@ -493,26 +498,82 @@ export function buildCloudData(
       getStackOffset: { value: points.stackOffsets, size: 3 },
       getSelected: { value: selected, size: 1 },
       getClasses: { value: pointClasses, size: 2, normalized: true },
+      getPointIndex: {
+        value: Float32Array.from({ length: points.count }, (_, point) => point),
+        size: 1,
+      },
     },
   };
 }
 
+/**
+ * Return the cloud's data with one attribute replaced.
+ *
+ * The other attributes stay the same objects, so deck.gl uploads only the new one.
+ */
+export function replaceCloudAttribute(
+  data: CloudData,
+  accessor: string,
+  attribute: CloudAttribute,
+): CloudData {
+  return { ...data, attributes: { ...data.attributes, [accessor]: attribute } };
+}
+
+/** Build the data of the halo from the selected points, or null if none is selected. */
+export function buildHaloData(
+  data: CloudData,
+  selected: Float32Array,
+): CloudData | null {
+  const selectedPoints: number[] = [];
+  selected.forEach((mark, point) => {
+    if (mark > 0) {
+      selectedPoints.push(point);
+    }
+  });
+  if (selectedPoints.length === 0) {
+    return null;
+  }
+  // Copy the values of the selected points from every attribute
+  const attributes = Object.fromEntries(
+    Object.entries(data.attributes).map(([accessor, attribute]) => {
+      const { value, size } = attribute;
+      const length = selectedPoints.length * size;
+      const picked =
+        value instanceof Float32Array
+          ? new Float32Array(length)
+          : new Uint8Array(length);
+      selectedPoints.forEach((point, i) => {
+        picked.set(value.subarray(point * size, (point + 1) * size), i * size);
+      });
+      return [accessor, { ...attribute, value: picked }];
+    }),
+  );
+  return { length: selectedPoints.length, attributes };
+}
+
+/** Draw the cloud's points, with a halo around the selected points if there are any. */
 export function cloudLayers(
   data: CloudData,
+  haloData: CloudData | null,
   props: CloudExtensionProps,
   opacity: number,
   pickable: boolean,
 ): Layer[] {
+  const halo = haloData
+    ? [
+        new SquarePointCloudLayer<CloudExtensionProps>({
+          id: "cloud-halo",
+          data: haloData,
+          opacity: opacity * CLOUD_HALO_OPACITY,
+          extensions: [new CloudExtension()],
+          parameters: { depthWriteEnabled: false },
+          ...props,
+          halo: true,
+        }),
+      ]
+    : [];
   return [
-    new SquarePointCloudLayer<CloudExtensionProps>({
-      id: "cloud-halo",
-      data,
-      opacity: opacity * CLOUD_HALO_OPACITY,
-      extensions: [new CloudExtension()],
-      parameters: { depthWriteEnabled: false },
-      ...props,
-      halo: true,
-    }),
+    ...halo,
     new SquarePointCloudLayer<CloudExtensionProps>({
       id: "cloud",
       data,

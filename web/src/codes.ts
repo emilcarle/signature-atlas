@@ -43,6 +43,7 @@ export type SearchProps = {
 export type CodeExtensionProps = SearchProps & {
   classTexture: Texture | null;
   contentOpacity: number;
+  insideArea?: boolean;
   textureOffset?: [number, number];
   textureScale?: number;
 };
@@ -69,6 +70,7 @@ type CodeUniforms = {
   previousSearched: number;
   overlay: number;
   contentOpacity: number;
+  insideArea: number;
 };
 type CodeBindings = {
   codes_tileTexture: Texture;
@@ -144,6 +146,7 @@ layout(std140) uniform codesUniforms {
   int previousSearched;
   int overlay;
   float contentOpacity;
+  int insideArea;
 } codes;
 
 uniform sampler2D codes_tileTexture;
@@ -159,17 +162,13 @@ const int codes_OUTSIDE = 0;
 const int codes_AREA = 1;
 const int codes_HIGHLIGHTED = 2;
 
-int codes_id(ivec2 pixel) {
-  ivec3 rgb = ivec3(round(texelFetch(codes_tileTexture, pixel, 0).rgb * 255.0));
+// Read a tile pixel's packed ID from its colour
+int codes_id(vec4 texel) {
+  ivec3 rgb = ivec3(round(texel.rgb * 255.0));
   return (rgb.r << 16) | (rgb.g << 8) | rgb.b;
 }
 
-float codes_similarity(ivec2 pixel, int id, highp usampler2D stage1Scores, highp usampler2D stage2Scores) {
-  float inverseLength = mix(
-    codes.inverseLengthMin,
-    codes.inverseLengthMax,
-    texelFetch(codes_tileTexture, pixel, 0).a
-  );
+float codes_similarity(int id, float inverseLength, highp usampler2D stage1Scores, highp usampler2D stage2Scores) {
   return (
     scoreAt(stage1Scores, id >> codes.stage2Bits, codes.stage1ScoreBound)
     + scoreAt(stage2Scores, id & ((1 << codes.stage2Bits) - 1), codes.stage2ScoreBound)
@@ -178,7 +177,7 @@ float codes_similarity(ivec2 pixel, int id, highp usampler2D stage1Scores, highp
 
 // Tell whether a tile pixel belongs to the area, reading the nearest pixel at the edge
 float codes_inArea(ivec2 pixel, ivec2 size) {
-  return codes_id(clamp(pixel, ivec2(0), size - 1)) == ${NO_CODE_ID} ? 0.0 : 1.0;
+  return codes_id(texelFetch(codes_tileTexture, clamp(pixel, ivec2(0), size - 1), 0)) == ${NO_CODE_ID} ? 0.0 : 1.0;
 }
 
 // Read the area's share at a tile position, blended between the four nearest pixel centres
@@ -252,32 +251,33 @@ const codesModule = {
         last.y = under.y;
       }
       first = clamp(first, ivec2(0), size - 1);
-      last = clamp(last, ivec2(0), size - 1);
+      // Read at most MAX_TILE_PIXELS_PER_AXIS tile pixels along each axis
+      last = clamp(last, first, min(first + ${MAX_TILE_PIXELS_PER_AXIS - 1}, size - 1));
       int shown = codes_OUTSIDE;
       int previousShown = codes_OUTSIDE;
       float similarity = -1e9;
       float previousSimilarity = -1e9;
-      for (int dy = 0; dy < ${MAX_TILE_PIXELS_PER_AXIS}; dy++) {
-        for (int dx = 0; dx < ${MAX_TILE_PIXELS_PER_AXIS}; dx++) {
-          ivec2 pixel = first + ivec2(dx, dy);
-          if (pixel.x > last.x || pixel.y > last.y) {
-            continue;
-          }
-          int id = codes_id(pixel);
+      // Loop over only the tile pixels under the screen pixel, since a loop of fixed
+      // length costs its full length on many GPUs
+      for (int y = first.y; y <= last.y; y++) {
+        for (int x = first.x; x <= last.x; x++) {
+          vec4 texel = texelFetch(codes_tileTexture, ivec2(x, y), 0);
+          int id = codes_id(texel);
           if (id == ${NO_CODE_ID}) {
             continue;
           }
+          float inverseLength = mix(codes.inverseLengthMin, codes.inverseLengthMax, texel.a);
           shown = max(shown, codes_AREA);
           previousShown = max(previousShown, codes_AREA);
           if (codes.searched == 1) {
-            float pixelSimilarity = codes_similarity(pixel, id, codes_stage1Scores, codes_stage2Scores);
+            float pixelSimilarity = codes_similarity(id, inverseLength, codes_stage1Scores, codes_stage2Scores);
             similarity = max(similarity, pixelSimilarity);
             if (pixelSimilarity >= codes.threshold) {
               shown = codes_HIGHLIGHTED;
             }
           }
           if (codes.previousSearched == 1 && codes.fade < 1.0) {
-            float pixelSimilarity = codes_similarity(pixel, id, codes_previousStage1Scores, codes_previousStage2Scores);
+            float pixelSimilarity = codes_similarity(id, inverseLength, codes_previousStage1Scores, codes_previousStage2Scores);
             previousSimilarity = max(previousSimilarity, pixelSimilarity);
             if (pixelSimilarity >= codes.previousThreshold) {
               previousShown = codes_HIGHLIGHTED;
@@ -296,9 +296,10 @@ const codesModule = {
       content.a *= codes.contentOpacity;
       // Soften the area's edge where a tile pixel covers several screen pixels. The
       // area's share is averaged at four points half a pixel around the position, which
-      // rounds the steps of the pixel grid.
+      // rounds the steps of the pixel grid. A tile that lies entirely inside the area
+      // has no edge to soften.
       float inside = shown == codes_OUTSIDE ? 0.0 : 1.0;
-      if (max(footprint.x, footprint.y) < 1.0) {
+      if (codes.insideArea == 0 && max(footprint.x, footprint.y) < 1.0) {
         float areaShare = 0.25 * (
           codes_areaShare(position + vec2(-0.5, -0.5), size)
           + codes_areaShare(position + vec2(0.5, -0.5), size)
@@ -334,6 +335,7 @@ const codesModule = {
     previousSearched: "i32",
     overlay: "i32",
     contentOpacity: "f32",
+    insideArea: "i32",
   },
   getUniforms: (props?: Partial<CodeUniforms & CodeBindings>) => props ?? {},
 } as const satisfies ShaderModule<
@@ -369,6 +371,7 @@ export class CodeExtension extends LayerExtension {
     ...searchDefaults,
     classTexture: null,
     contentOpacity: 1,
+    insideArea: false,
     textureOffset: [0, 0],
     textureScale: 1,
   };
@@ -415,6 +418,7 @@ export class CodeExtension extends LayerExtension {
         previousSearched: props.previousSearched ? 1 : 0,
         overlay: OVERLAYS.indexOf(props.overlay),
         contentOpacity: props.contentOpacity,
+        insideArea: props.insideArea ? 1 : 0,
         backgroundColor: toVec4(BACKGROUND_COLOR),
         accentColor: toVec4(props.accentColor),
         textureOffset: props.textureOffset ?? [0, 0],
