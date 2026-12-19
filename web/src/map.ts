@@ -7,13 +7,8 @@ import {
   clock,
   easeInOut,
   isOnMap,
-  type TileClasses,
 } from "./app";
-import {
-  areTileClassesPending,
-  freeUnusedTileClasses,
-  getTileClasses,
-} from "./classOverlay";
+import { areTileClassesPending, getTileClasses } from "./classOverlay";
 import type { CodeExtensionProps } from "./codes";
 import {
   chooseImageryZoom,
@@ -86,7 +81,36 @@ export function isDesaturated(app: App): boolean {
   return app.overlay !== "trueColour";
 }
 
+/** Tell whether the overlay shows classes, which each code tile needs to be shown. */
+function paintsClasses(app: App): boolean {
+  return CLASS_OVERLAYS.includes(app.overlay);
+}
+
+/** Reveal a view that waited for its tiles' classes once the last of them arrive. */
+function showTileClasses(app: App): void {
+  if (!app.map.viewShown && isViewLoaded(app)) {
+    revealTiles(app);
+  }
+}
+
+/**
+ * Find the classes of every loaded tile that the view or its stand-ins need, unless
+ * they are found already.
+ */
+function requestNeededTileClasses(app: App): void {
+  if (!paintsClasses(app)) {
+    return;
+  }
+  for (const tile of app.codeTiles.listNeeded()) {
+    getTileClasses(app, tile, () => showTileClasses(app));
+  }
+}
+
 export function showTile(app: App, tile: CodeTile | ImageryTile): void {
+  // A code tile's classes are found as soon as the tile loads
+  if ("png" in tile) {
+    requestNeededTileClasses(app);
+  }
   app.map.waitingTiles.add(tile);
   if (app.map.viewShown || isViewLoaded(app)) {
     revealTiles(app);
@@ -101,10 +125,15 @@ function isCoarsestLoaded(app: App): boolean {
 
 function isViewLoaded(app: App): boolean {
   const { map } = app;
+  // Under a class overlay a code tile also waits for its classes
   return (
-    map.neededCodeTiles.every(([col, row]) =>
-      app.codeTiles.get(getTileKey(map.level, col, row)),
-    ) &&
+    map.neededCodeTiles.every(([col, row]) => {
+      const tile = app.codeTiles.get(getTileKey(map.level, col, row));
+      return (
+        tile !== undefined &&
+        !(paintsClasses(app) && areTileClassesPending(app, tile))
+      );
+    }) &&
     isCoarsestLoaded(app) &&
     map.neededImageryTiles.every(([x, y]) =>
       app.imageryTiles.get(getImageryKey(map.imageryZoom, x, y)),
@@ -186,8 +215,9 @@ function imageryLayers(app: App, opacity: number, now: number): Layer[] {
 function codeLayers(app: App, opacity: number, now: number): Layer[] {
   const { map, metadata, gpu } = app;
   const props = getSearchProps(app, now);
-  const drawnClasses = new Set<TileClasses>();
-  const paintsClasses = CLASS_OVERLAYS.includes(app.overlay);
+  // Classes of the view's tiles and their stand-ins are found before the tiles are
+  // drawn, for example after the shown classes changed
+  requestNeededTileClasses(app);
   const resolutionShare = app.scene.getResolutionShare();
   const getTileProps = (
     tile: CodeTile,
@@ -195,10 +225,9 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
     coverFade: number,
   ): CodeExtensionProps => {
     // Only the class overlays need the tile's classes
-    const tileClasses = paintsClasses ? getTileClasses(app, tile) : null;
-    if (tileClasses) {
-      drawnClasses.add(tileClasses);
-    }
+    const tileClasses = paintsClasses(app)
+      ? getTileClasses(app, tile, () => showTileClasses(app))
+      : null;
     return {
       ...props,
       classTexture: tileClasses?.texture ?? gpu?.emptyClasses ?? null,
@@ -256,7 +285,8 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
     const fade = getTileFade(tile.shownAt, now);
     // A coarser tile shows its classes underneath until the tile has its own. Its
     // classes are asked for first, since stand-ins are drawn first.
-    const waitsForClasses = paintsClasses && areTileClassesPending(app, tile);
+    const waitsForClasses =
+      paintsClasses(app) && areTileClassesPending(app, tile);
     // Stand-ins fade out under the tile only while it shows the same as them, not while
     // it still waits for its classes
     const under =
@@ -265,7 +295,6 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
         : [];
     return [...under, loadedLayer(tile, under.length > 0 ? fade : 1)];
   });
-  freeUnusedTileClasses(app, drawnClasses);
   return layers;
 }
 

@@ -34,12 +34,9 @@ export type WorkerTasks = {
     input: { codes: Float32Array; stage2Count: number };
     output: Float32Array;
   };
+  // Uses the class tables that the workers hold, as setWorkerClassTables sent them
   findTileClasses: {
-    input: {
-      png: ArrayBuffer;
-      tables: ClassTable[];
-      metadata: ReleaseMetadata;
-    };
+    input: { png: ArrayBuffer; metadata: ReleaseMetadata };
     output: Uint8Array;
   };
   findPointClasses: {
@@ -61,6 +58,9 @@ export type WorkerRequest = {
   };
 }[keyof WorkerTasks];
 
+/** New class tables for findTileClasses, which each worker keeps until the next ones. */
+export type ClassTablesMessage = { classTables: ClassTable[] };
+
 export type WorkerResponse = { id: number; output?: unknown; error?: string };
 
 type PoolWorker = { worker: Worker; busy: number };
@@ -75,6 +75,7 @@ const waiting = new Map<
   }
 >();
 let nextId = 0;
+let latestClassTables: ClassTable[] | null = null;
 
 function getIdlestWorker(): PoolWorker {
   const idlest = pool.reduce<PoolWorker | null>(
@@ -95,6 +96,12 @@ function getIdlestWorker(): PoolWorker {
     }),
     busy: 0,
   };
+  // A new worker receives the current class tables before any task
+  if (latestClassTables) {
+    poolWorker.worker.postMessage({
+      classTables: latestClassTables,
+    } satisfies ClassTablesMessage);
+  }
   poolWorker.worker.addEventListener(
     "message",
     (event: MessageEvent<WorkerResponse>) => {
@@ -114,6 +121,19 @@ function getIdlestWorker(): PoolWorker {
   );
   pool.push(poolWorker);
   return poolWorker;
+}
+
+/**
+ * Send new class tables to every worker, once instead of with each tile.
+ *
+ * A worker handles its messages in order, so each tile's classes are found with the
+ * tables that were current when the tile was sent.
+ */
+export function setWorkerClassTables(tables: ClassTable[]): void {
+  latestClassTables = tables;
+  for (const { worker } of pool) {
+    worker.postMessage({ classTables: tables } satisfies ClassTablesMessage);
+  }
 }
 
 export function runInWorker<Task extends keyof WorkerTasks>(
