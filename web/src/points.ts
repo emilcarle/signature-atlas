@@ -212,11 +212,12 @@ export async function buildCloudPoints(
         },
         [png],
       );
-      for (const [x, y] of findPointImageryTiles(
-        part.positions,
-        projection,
+      const imageryTiles = await runInWorker("findPointImageryTiles", {
+        positions: part.positions,
+        metadata,
         z,
-      )) {
+      });
+      for (const [x, y] of imageryTiles) {
         const key = getImageryKey(z, x, y);
         if (!imageryLoads.has(key)) {
           const load = loadImageryPixels(z, x, y);
@@ -246,12 +247,18 @@ export async function buildCloudPoints(
       imagery.set(imageryKeys[i], result.value);
     }
   });
-  return {
-    count,
-    positions,
-    codes,
-    inverseLengths,
-    colors: colorPoints(positions, projection, imagery, z),
-    stackOffsets: drawStackOffsets(codes, metadata.stage2_codes),
-  };
+  // Colour the points and spread their stacks in workers, each in its own. The workers
+  // receive copies of the positions and codes, and the imagery itself.
+  const [colors, stackOffsets] = await Promise.all([
+    runInWorker(
+      "colorPoints",
+      { positions, metadata, imagery, z },
+      [...imagery.values()].map(({ data }) => data.buffer),
+    ),
+    runInWorker("drawStackOffsets", {
+      codes,
+      stage2Count: metadata.stage2_codes,
+    }),
+  ]);
+  return { count, positions, codes, inverseLengths, colors, stackOffsets };
 }

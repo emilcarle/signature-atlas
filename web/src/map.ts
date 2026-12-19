@@ -147,11 +147,18 @@ function imageryLayers(app: App, opacity: number, now: number): Layer[] {
       standIns.set(getImageryKey(standIn.z, standIn.x, standIn.y), standIn);
     }
   }
-  const backdrop = app.backdropTiles
-    .map(([x, y]) =>
-      app.imageryTiles.get(getImageryKey(app.backdropZoom, x, y)),
-    )
-    .filter((tile) => tile !== undefined);
+  // The view's own tiles cover the view once all of them have faded in, and then the
+  // backdrop under them is left out
+  const isViewCovered =
+    needed.length === map.neededImageryTiles.length &&
+    needed.every((tile) => getTileFade(tile.shownAt, now) >= 1);
+  const backdrop = isViewCovered
+    ? []
+    : app.backdropTiles
+        .map(([x, y]) =>
+          app.imageryTiles.get(getImageryKey(app.backdropZoom, x, y)),
+        )
+        .filter((tile) => tile !== undefined);
   const layers = new Map<string, Layer>();
   for (const tile of [
     ...backdrop,

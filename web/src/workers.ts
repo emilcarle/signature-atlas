@@ -17,6 +17,23 @@ export type WorkerTasks = {
     };
     output: SelectedPixels;
   };
+  findPointImageryTiles: {
+    input: { positions: Float32Array; metadata: ReleaseMetadata; z: number };
+    output: [number, number][];
+  };
+  colorPoints: {
+    input: {
+      positions: Float32Array;
+      metadata: ReleaseMetadata;
+      imagery: Map<string, ImageData>;
+      z: number;
+    };
+    output: Uint8Array;
+  };
+  drawStackOffsets: {
+    input: { codes: Float32Array; stage2Count: number };
+    output: Float32Array;
+  };
   findTileClasses: {
     input: {
       png: ArrayBuffer;

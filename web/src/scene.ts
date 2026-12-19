@@ -47,6 +47,8 @@ import {
   HOVER_OPACITY,
   HOVER_RING_PX,
   MERCATOR_WORLD_WIDTH_M,
+  MOVING_RESOLUTION_SHARE,
+  MOVING_REST_MS,
   type Rgb,
   SELECTED_FILL_OPACITY,
   SELECTED_GLOW,
@@ -135,6 +137,7 @@ export type Scene = {
   getCamera: () => OrbitViewState;
   setCamera: (viewState: OrbitViewState) => void;
   makeViewport: (viewState: OrbitViewState) => Viewport | null;
+  markMoving: () => void;
 };
 
 export function createScene(
@@ -151,16 +154,36 @@ export function createScene(
       onViewportChange(viewport);
     }
   };
+  // Draw at a lower resolution while the view moves, and at full resolution once the
+  // view has rested
+  let moving = false;
+  let restTimer: number | undefined;
+  const markMoving = () => {
+    window.clearTimeout(restTimer);
+    if (!moving) {
+      moving = true;
+      deck.setProps({
+        useDevicePixels: window.devicePixelRatio * MOVING_RESOLUTION_SHARE,
+      });
+    }
+    restTimer = window.setTimeout(() => {
+      moving = false;
+      deck.setProps({ useDevicePixels: true });
+    }, MOVING_REST_MS);
+  };
   const deck: Deck<OrbitView> = new Deck({
     views: view,
     initialViewState: viewState,
     controller: getController("pan"),
+    // Multisampling smooths edges at a cost that slow GPUs feel in every frame
+    deviceProps: { webgl: { antialias: false } },
     onDeviceInitialized,
     ...pointerHandlers,
     onLoad: () => reportViewport(deck.width, deck.height),
     onResize: ({ width, height }) => reportViewport(width, height),
     onViewStateChange: ({ viewState: newViewState }) => {
       viewState = newViewState;
+      markMoving();
       reportViewport(deck.width, deck.height);
     },
   });
@@ -178,6 +201,7 @@ export function createScene(
         height: deck.height,
         viewState: cameraViewState,
       }),
+    markMoving,
   };
 }
 

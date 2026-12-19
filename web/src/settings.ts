@@ -36,6 +36,10 @@ export const MAX_CACHED_TILES = 48;
 export const TILE_LOAD_DELAY_MS = 300;
 export const TILE_REVEAL_WAIT_MS = 1000;
 export const TILE_FADE_S = 0.4;
+// While the view moves the scene is drawn at this share of the screen's resolution, and
+// at full resolution once the view has rested for MOVING_REST_MS
+export const MOVING_RESOLUTION_SHARE = 0.5;
+export const MOVING_REST_MS = 200;
 export const CODE_TEXTURE_WIDTH = 4096;
 
 export const EOX_TILE_URL =

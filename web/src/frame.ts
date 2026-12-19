@@ -42,6 +42,9 @@ export function placeOverlays(app: App): void {
 export function tick(app: App): void {
   const now = clock();
   const { transition, flight } = app;
+  if (transition || flight) {
+    app.scene.markMoving();
+  }
   if (transition) {
     const cameraT = easeInOut(
       clamp01((now - transition.cameraStart) / transition.cameraDuration),

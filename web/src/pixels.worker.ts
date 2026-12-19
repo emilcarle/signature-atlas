@@ -1,5 +1,11 @@
 import { findPixelClasses, findTileClasses } from "./classes";
-import { findSelectedPixels } from "./points";
+import { createProjection } from "./imagery";
+import {
+  colorPoints,
+  drawStackOffsets,
+  findPointImageryTiles,
+  findSelectedPixels,
+} from "./points";
 import { decodeCodeTile } from "./tiles";
 import type { WorkerRequest, WorkerResponse } from "./workers";
 
@@ -23,6 +29,30 @@ function runTask(request: WorkerRequest): {
     const { codes, inverseLengths, tables, metadata } = request.input;
     const output = findPixelClasses(tables, codes, inverseLengths, metadata);
     return { output, transfer: [output.buffer as ArrayBuffer] };
+  }
+  if (request.task === "colorPoints") {
+    const { positions, metadata, imagery, z } = request.input;
+    const output = colorPoints(
+      positions,
+      createProjection(metadata),
+      imagery,
+      z,
+    );
+    return { output, transfer: [output.buffer as ArrayBuffer] };
+  }
+  if (request.task === "drawStackOffsets") {
+    const { codes, stage2Count } = request.input;
+    const output = drawStackOffsets(codes, stage2Count);
+    return { output, transfer: [output.buffer as ArrayBuffer] };
+  }
+  if (request.task === "findPointImageryTiles") {
+    const { positions, metadata, z } = request.input;
+    const output = findPointImageryTiles(
+      positions,
+      createProjection(metadata),
+      z,
+    );
+    return { output, transfer: [] };
   }
   const { png, view, bounds, metadata } = request.input;
   const output = findSelectedPixels(png, view, bounds, metadata);
