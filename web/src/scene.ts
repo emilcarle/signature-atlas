@@ -1,4 +1,4 @@
-import type { OrbitViewState, PickingInfo, Viewport } from "@deck.gl/core";
+import type { OrbitViewState, Viewport } from "@deck.gl/core";
 import { Deck, OrbitView } from "@deck.gl/core";
 import type { Device } from "@luma.gl/core";
 import type { ReleaseMetadata } from "./release";
@@ -72,11 +72,6 @@ export function interpolateCamera(
   };
 }
 
-export type PointerHandlers = {
-  onClick: (info: PickingInfo) => void;
-  onHover: (info: PickingInfo) => void;
-};
-
 export type Scene = {
   deck: Deck<OrbitView>;
   getCamera: () => OrbitViewState;
@@ -89,7 +84,6 @@ export type Scene = {
 export function createScene(
   bounds: Bounds,
   onDeviceInitialized: (device: Device) => void,
-  pointerHandlers: PointerHandlers,
   onViewportChange: (viewport: Viewport) => void,
   onFullResolution: () => void,
 ): Scene {
@@ -127,7 +121,6 @@ export function createScene(
     // Multisampling smooths edges at a cost that slow GPUs feel in every frame
     deviceProps: { webgl: { antialias: false } },
     onDeviceInitialized,
-    ...pointerHandlers,
     onLoad: () => reportViewport(deck.width, deck.height),
     onResize: ({ width, height }) => reportViewport(width, height),
     onViewStateChange: ({ viewState: newViewState }) => {

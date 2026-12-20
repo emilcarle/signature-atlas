@@ -53,12 +53,7 @@ import { inspectPart } from "./inspect";
 import { initIntro, startIntro } from "./intro";
 import { showTile, showViewport } from "./map";
 import { initPanels, showPanels } from "./panels";
-import {
-  applyControls,
-  createPointerHandlers,
-  initPointer,
-  setTool,
-} from "./pointer";
+import { applyControls, initPointer, setTool } from "./pointer";
 import {
   fetchReleaseLabels,
   fetchReleaseMetadata,
@@ -67,7 +62,7 @@ import {
   type ReleaseLabels,
   type ReleaseMetadata,
 } from "./release";
-import { createScene, type PointerHandlers, sceneBounds } from "./scene";
+import { createScene, sceneBounds } from "./scene";
 import {
   addClass,
   clearCells,
@@ -140,10 +135,6 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
   const rasterBounds = sceneBounds(metadata);
   const backdropZoom = chooseBackdropZoom(projection, rasterBounds);
   let app: App;
-  const handlers: PointerHandlers = {
-    onClick: (info) => pointerHandlers.onClick(info),
-    onHover: (info) => pointerHandlers.onHover(info),
-  };
   const scene = createScene(
     rasterBounds,
     (device) => {
@@ -166,7 +157,6 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
         emptyPositions: createPositionTexture(device, new Float32Array(3)),
       };
     },
-    handlers,
     (viewport) => {
       if (isOnMap(app)) {
         showViewport(app, viewport);
@@ -279,7 +269,6 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
     onChange: () => {},
     onError,
   };
-  const pointerHandlers = createPointerHandlers(app);
   return app;
 }
 

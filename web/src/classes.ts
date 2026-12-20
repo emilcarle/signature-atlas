@@ -1,4 +1,3 @@
-import { decode } from "fast-png";
 import pLimit from "p-limit";
 import { type ClassScores, fetchClassScores } from "./api";
 import type { LabelClass, ReleaseMetadata } from "./release";
@@ -206,17 +205,16 @@ export function findPixelClasses(
 
 /** Find the most probable shown class of each pixel of a code tile, in pixel order. */
 export function findTileClasses(
-  png: ArrayBuffer,
+  rgba: Uint8Array,
   tables: ClassTable[],
   metadata: ReleaseMetadata,
 ): Uint8Array {
-  const image = decode(png);
-  const pixelCount = image.width * image.height;
+  const pixelCount = rgba.length / 4;
   const pixelClasses = new Uint8Array(2 * pixelCount);
   const firstPixels = new Map<number, number>();
   for (let pixel = 0; pixel < pixelCount; pixel++) {
-    const i = pixel * image.channels;
-    const packedId = readPackedId(image.data, i);
+    const i = 4 * pixel;
+    const packedId = readPackedId(rgba, i);
     // Pixels outside the area have no class
     if (packedId === NO_CODE_ID) {
       pixelClasses[2 * pixel] = NO_CLASS;
@@ -226,7 +224,7 @@ export function findTileClasses(
       tables,
       firstPixels,
       packedId,
-      getInverseLength(image.data[i + 3], metadata),
+      getInverseLength(rgba[i + 3], metadata),
       pixelClasses,
       pixel,
       metadata,

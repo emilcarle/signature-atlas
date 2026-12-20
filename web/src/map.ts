@@ -42,6 +42,7 @@ import {
   MAP_LABEL_HEIGHT_PX,
   MAP_LABEL_MAX,
   MAP_LABEL_WIDTH_PX,
+  NO_CODE_ID,
   POLYGON_CLOSE_PX,
   STAND_IN_LEVEL_STEP,
   STAND_IN_MARGIN_SHARE,
@@ -477,7 +478,7 @@ export function findLoadedTile(
     const tile = app.codeTiles.get(key);
     if (tile) {
       const inside: [number, number] = [pixel[0] % size, pixel[1] % size];
-      return tile.area[inside[1] * size + inside[0]] === 1
+      return readTilePixel(tile, inside[0], inside[1]).id !== NO_CODE_ID
         ? { tile, pixel: inside }
         : null;
     }
@@ -493,7 +494,7 @@ export function findMapCell(app: App, point: [number, number]): Cell | null {
   }
   const { tile, pixel } = found;
   const { metadata } = app;
-  const { id, inverseLengthByte } = readTilePixel(tile.png, pixel[0], pixel[1]);
+  const { id, inverseLengthByte } = readTilePixel(tile, pixel[0], pixel[1]);
   const [stage1Code, stage2Code] = splitPackedId(id, metadata);
   // A tile's pixel counts its column and row from the tile's own corner
   return {

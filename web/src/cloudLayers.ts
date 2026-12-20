@@ -162,7 +162,6 @@ export function cloudLayers(
   haloData: CloudData | null,
   props: CloudExtensionProps,
   opacity: number,
-  pickable: boolean,
 ): Layer[] {
   const halo = haloData
     ? [
@@ -183,7 +182,6 @@ export function cloudLayers(
       id: "cloud",
       data,
       opacity,
-      pickable,
       extensions: [new CloudExtension()],
       ...props,
       halo: false,

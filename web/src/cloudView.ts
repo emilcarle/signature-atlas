@@ -7,7 +7,7 @@ import {
   getLabelClass,
   getSetName,
 } from "./app";
-import { getCloudPlace } from "./cloud";
+import { getCloudPlace, getCloudPlaces } from "./cloud";
 import {
   classHazeLayer,
   cloudAxesLayers,
@@ -17,6 +17,7 @@ import {
   cloudTickLayers,
   coverLayer,
 } from "./cloudLayers";
+import { buildScreenGrid, findPointAt } from "./cloudPicking";
 import { frameViewState, type Place } from "./scene";
 import { getSearchProps } from "./search";
 import { findPixel } from "./selection";
@@ -229,7 +230,6 @@ export function cloudSceneLayers(
         flying: transition !== null,
       },
       state.pointOpacity,
-      !transition,
     ),
   );
   const { positions } = cloud;
@@ -319,6 +319,54 @@ export function findPointCell(app: App, point: number): Cell | null {
         inverseLength: points.inverseLengths[point],
       }
     : null;
+}
+
+/**
+ * Find the cloud point drawn on top at a place on the screen, or -1 if no point covers
+ * it.
+ *
+ * The points' squares on the screen are placed again only after the camera, the cloud's
+ * positions or the screen's size changed.
+ *
+ * Args:
+ *   app: The app, with a cloud on the screen.
+ *   x: The place's distance from the scene's left edge, in screen pixels.
+ *   y: The place's distance from the scene's top edge, in screen pixels.
+ */
+export function findCloudPointAt(app: App, x: number, y: number): number {
+  const { cloud, scene } = app;
+  const positions = cloud?.positions;
+  if (!cloud || !positions) {
+    return -1;
+  }
+  const camera = scene.getCamera();
+  let kept = cloud.screenGrid;
+  if (
+    !kept ||
+    kept.camera !== camera ||
+    kept.positions !== positions ||
+    kept.grid.width !== scene.deck.width ||
+    kept.grid.height !== scene.deck.height
+  ) {
+    const viewport = scene.makeViewport(camera);
+    if (!viewport) {
+      return -1;
+    }
+    const places = getCloudPlaces(
+      positions.positions,
+      app.metadata.stage1_codes,
+      cloud.points,
+      positions.centre,
+      app.cloudHalfWidth,
+    );
+    kept = {
+      camera,
+      positions,
+      grid: buildScreenGrid(places, cloud.pixelSize, viewport),
+    };
+    cloud.screenGrid = kept;
+  }
+  return findPointAt(kept.grid, x, y);
 }
 
 export function getPointPlace(app: App, point: number): Place | null {

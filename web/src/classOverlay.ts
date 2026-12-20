@@ -152,7 +152,7 @@ function requestTileClasses(
   tileClasses.requested = request;
   tileClasses.tablesKey = classTables.key;
   const { tile } = tileClasses;
-  runInWorker("findTileClasses", { png: tile.png, metadata: app.metadata })
+  runInWorker("findTileClasses", { rgba: tile.rgba, metadata: app.metadata })
     .then((pixelClasses) => {
       const key = getTileKey(tile.level, tile.col, tile.row);
       if (

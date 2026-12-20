@@ -101,6 +101,8 @@ export const FLIGHT_FILL_SHARE = 0.6;
 export const CLOUD_ROTATION_X = 30;
 export const CLOUD_HALF_WIDTH_SHARE = 0.8;
 export const CLOUD_MIN_POINT_PX = 2;
+// The cloud's points are looked up on the screen in square cells of this many pixels
+export const SCREEN_GRID_CELL_PX = 8;
 export const CLOUD_HALO_PX = 7;
 export const CLOUD_HALO_OPACITY = 0.2;
 export const CLOUD_STACK_SPREAD = 0.002;

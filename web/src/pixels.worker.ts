@@ -33,8 +33,8 @@ const tasks: {
     colorPoints(positions, createProjection(metadata), imagery, z),
   drawStackOffsets: ({ codes, stage2Count }) =>
     drawStackOffsets(codes, stage2Count),
-  findTileClasses: ({ png, metadata }) =>
-    findTileClasses(png, classTables, metadata),
+  findTileClasses: ({ rgba, metadata }) =>
+    findTileClasses(rgba, classTables, metadata),
   findPointClasses: ({ codes, inverseLengths, tables, metadata }) =>
     findPixelClasses(tables, codes, inverseLengths, metadata),
   findSelectionBits: ({ positions, polygons, cells, metadata }) =>

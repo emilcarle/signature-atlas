@@ -10,6 +10,7 @@ import type {
 import type { TileCache } from "./cache";
 import type { ClassTable } from "./classes";
 import type { CloudData } from "./cloudLayers";
+import type { ScreenGrid } from "./cloudPicking";
 import type { ImageryTile, Projection } from "./imagery";
 import type { CloudPoints } from "./points";
 import type { LabelClass, ReleaseLabels, ReleaseMetadata } from "./release";
@@ -88,6 +89,12 @@ export type Cloud = {
   classKey: string | null;
   shownClasses: ShownClass[];
   classPlaces: { key: string; places: Place[] } | null;
+  // The points' squares on the screen, for the camera and positions they were placed for
+  screenGrid: {
+    camera: OrbitViewState;
+    positions: CloudResult;
+    grid: ScreenGrid;
+  } | null;
 };
 
 export type Transition = {

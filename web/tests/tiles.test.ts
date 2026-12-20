@@ -45,19 +45,25 @@ test("a code tile reaches the GPU byte for byte, whatever its alpha byte", async
   device.destroy();
 });
 
-test("a decoded code tile marks the pixels of the area, whatever their alpha byte", () => {
-  const packedIds = [0, 293 * 32 + 21, 2 ** 24 - 2, 2 ** 24 - 1];
-  const rgba = new Uint8Array(
-    packedIds.flatMap((id, i) => [
-      id >> 16,
-      (id >> 8) & 255,
-      id & 255,
-      i === 3 ? 0 : 10,
-    ]),
+test("a decoded code tile lies inside the area only when none of its pixels is outside, whatever their alpha byte", () => {
+  const encode = (packedIds: number[]) =>
+    encodeTile(
+      2,
+      2,
+      new Uint8Array(
+        packedIds.flatMap((id, i) => [
+          id >> 16,
+          (id >> 8) & 255,
+          id & 255,
+          i === 3 ? 0 : 10,
+        ]),
+      ),
+    );
+
+  const inside = decodeCodeTile(encode([0, 293 * 32 + 21, 2 ** 24 - 2, 7]));
+  const atEdge = decodeCodeTile(
+    encode([0, 293 * 32 + 21, 2 ** 24 - 2, 2 ** 24 - 1]),
   );
 
-  const decoded = decodeCodeTile(encodeTile(2, 2, rgba));
-
-  expect([...decoded.area]).toEqual([1, 1, 1, 0]);
-  expect(decoded.rgba).toEqual(rgba);
+  expect([inside.insideArea, atEdge.insideArea]).toEqual([true, false]);
 });

@@ -36,7 +36,7 @@ export type WorkerTasks = {
   };
   // Uses the class tables that the workers hold, as setWorkerClassTables sent them
   findTileClasses: {
-    input: { png: ArrayBuffer; metadata: ReleaseMetadata };
+    input: { rgba: Uint8Array; metadata: ReleaseMetadata };
     output: Uint8Array;
   };
   findPointClasses: {

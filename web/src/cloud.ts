@@ -462,6 +462,28 @@ export function stretchSimilarityAxis(
   };
 }
 
+/** Return a cloud point's place along the x (0), y (1) or z (2) axis of the scene. */
+function getPlaceOnAxis(
+  positions: Float32Array,
+  stage1Count: number,
+  points: CloudPoints,
+  point: number,
+  centre: [number, number, number],
+  halfWidth: number,
+  axis: number,
+): number {
+  const stage1Code = points.codes[2 * point];
+  const stage2Code = points.codes[2 * point + 1];
+  return (
+    (points.inverseLengths[point] *
+      (positions[3 * stage1Code + axis] +
+        positions[3 * (stage1Count + stage2Code) + axis]) -
+      centre[axis] +
+      points.stackOffsets[3 * point + axis]) *
+    halfWidth
+  );
+}
+
 export function getCloudPlace(
   positions: Float32Array,
   stage1Count: number,
@@ -470,18 +492,42 @@ export function getCloudPlace(
   centre: [number, number, number],
   halfWidth: number,
 ): [number, number, number] {
-  const stage1Code = points.codes[2 * point];
-  const stage2Code = points.codes[2 * point + 1];
-  const inverseLength = points.inverseLengths[point];
-  return [0, 1, 2].map(
-    (axis) =>
-      (inverseLength *
-        (positions[3 * stage1Code + axis] +
-          positions[3 * (stage1Count + stage2Code) + axis]) -
-        centre[axis] +
-        points.stackOffsets[3 * point + axis]) *
+  return [0, 1, 2].map((axis) =>
+    getPlaceOnAxis(
+      positions,
+      stage1Count,
+      points,
+      point,
+      centre,
       halfWidth,
+      axis,
+    ),
   ) as [number, number, number];
+}
+
+/** Return the places of a cloud's points in the scene (x, y and z per point). */
+export function getCloudPlaces(
+  positions: Float32Array,
+  stage1Count: number,
+  points: CloudPoints,
+  centre: [number, number, number],
+  halfWidth: number,
+): Float32Array {
+  const places = new Float32Array(3 * points.count);
+  for (let point = 0; point < points.count; point++) {
+    for (let axis = 0; axis < 3; axis++) {
+      places[3 * point + axis] = getPlaceOnAxis(
+        positions,
+        stage1Count,
+        points,
+        point,
+        centre,
+        halfWidth,
+        axis,
+      );
+    }
+  }
+  return places;
 }
 
 export function createPositionTexture(

@@ -232,6 +232,7 @@ function showCloud(app: App): void {
         classKey: null,
         shownClasses: [],
         classPlaces: null,
+        screenGrid: null,
       };
       // The selection may have changed while the worker marked the points
       if (app.polygons !== polygons || app.cells !== cells) {
