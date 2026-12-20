@@ -227,7 +227,7 @@ export function inspectMapPoint(app: App, point: [number, number]): boolean {
     return false;
   }
   const { id, inverseLengthByte } = readTilePixel(
-    found.tile.png,
+    found.tile,
     found.pixel[0],
     found.pixel[1],
   );

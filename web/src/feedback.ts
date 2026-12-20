@@ -54,6 +54,26 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+// The content that each rebuilt element shows, as a key, so it is not rebuilt unchanged
+const shownContent = new WeakMap<Element, string>();
+
+/**
+ * Tell whether an element has to be rebuilt to show some content, and remember the
+ * content as shown.
+ *
+ * Args:
+ *   element: The element whose children show the content.
+ *   content: What the element shows, as a value that JSON can write.
+ */
+export function needsRebuild(element: Element, content: unknown): boolean {
+  const key = JSON.stringify(content);
+  if (shownContent.get(element) === key) {
+    return false;
+  }
+  shownContent.set(element, key);
+  return true;
+}
+
 export function toCssColor([red, green, blue]: Rgb): string {
   return `rgb(${red} ${green} ${blue})`;
 }

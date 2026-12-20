@@ -1,6 +1,11 @@
 import type { App, Search } from "./app";
 import { clamp01, easeInOut, getLabelClass, getSetName } from "./app";
-import { createElement, getElement, restartAnimation } from "./feedback";
+import {
+  createElement,
+  getElement,
+  needsRebuild,
+  restartAnimation,
+} from "./feedback";
 import { setSliderPosition } from "./search";
 import {
   BREAK_FLASH_STAGGER_MS,
@@ -21,7 +26,6 @@ import { signatureName } from "./text";
 const THUMB_PX = 16;
 
 let glideFrame = 0;
-let shownMarks = "";
 let flashedSearch: Search | null = null;
 
 function glideTo(app: App, target: number): void {
@@ -122,12 +126,12 @@ function showMarks(app: App): void {
     new Set(app.classes.map(({ key }) => key)),
     classNames,
   );
-  const key = JSON.stringify(marks);
+  // A new search flashes its marks, even when they stay the same
+  const changed = needsRebuild(getElement("slider-marks"), marks);
   const flash = app.search !== null && app.search !== flashedSearch;
-  if (key === shownMarks && !flash) {
+  if (!changed && !flash) {
     return;
   }
-  shownMarks = key;
   flashedSearch = app.search;
   const elements = marks.map((mark) => {
     const element = createElement("div", "has-tip");

@@ -3,6 +3,7 @@ import {
   createElement,
   createMarquee,
   getElement,
+  needsRebuild,
   scrollMarquee,
   showPanel,
   toUiPixels,
@@ -20,8 +21,6 @@ import {
 } from "./text";
 
 const LINE_SIZE: [number, number] = [276, 30];
-
-let shownTooltip = "";
 
 /** Return a tooltip's set name (for a class) and title. */
 function getTitle(app: App, inspection: Inspection): [string, string] {
@@ -135,31 +134,32 @@ export function showTooltip(app: App): void {
   if (!inspection) {
     panel.hidden = true;
     panel.classList.remove("leaving");
-    shownTooltip = "";
     return;
   }
   showPanel(panel, true);
   const [setName, title] = getTitle(app, inspection);
   const facts = getFacts(app, inspection);
   const classes = listTooltipClasses(app);
-  const key = JSON.stringify([
+  const body = getElement("tooltip-body");
+  const content = [
     app.latestInspection,
     inspection.signature,
     inspection.loaded,
     title,
     facts,
     classes,
-  ]);
-  if (key === shownTooltip) {
+  ];
+  if (!needsRebuild(body, content)) {
     return;
   }
-  // A new tooltip grows out of its anchor
-  if (!shownTooltip.startsWith(`[${app.latestInspection},`)) {
+  // A new tooltip grows out of its anchor, and an updated one stays in place
+  const inspectionNumber = String(app.latestInspection);
+  if (panel.dataset.inspection !== inspectionNumber) {
+    panel.dataset.inspection = inspectionNumber;
     panel.classList.remove("opening");
     void panel.offsetWidth;
     panel.classList.add("opening");
   }
-  shownTooltip = key;
   const signature = createElement("div", "tooltip-signature");
   signature.append(drawSignature(inspection.signature, ...LINE_SIZE));
   const head = createElement("div", "tooltip-head");
@@ -176,7 +176,7 @@ export function showTooltip(app: App): void {
   if (list.childElementCount > 0) {
     children.push(list);
   }
-  replaceContent(getElement("tooltip-body"), children);
+  replaceContent(body, children);
 }
 
 export function placeTooltip(app: App): void {

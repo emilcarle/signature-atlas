@@ -2,9 +2,9 @@ import type { Layer } from "@deck.gl/core";
 import { LayerExtension } from "@deck.gl/core";
 import type { ShaderModule } from "@luma.gl/shadertools";
 import { SquarePointCloudLayer } from "./cloud";
+import type { CloudData } from "./cloudLayers";
 import { toGlslFloat, toVec4 } from "./codes";
 import type { IntroPixels } from "./introData";
-import type { CloudData } from "./scene";
 import {
   INTRO_ACCENT,
   INTRO_ARC_PX,

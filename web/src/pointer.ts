@@ -1,9 +1,16 @@
-import { type App, animate, isOnMap, isSettledCloud, type Tool } from "./app";
-import { findPointCell } from "./cloudView";
+import {
+  type App,
+  animate,
+  animatePointer,
+  isOnMap,
+  isSettledCloud,
+  type Tool,
+} from "./app";
+import { findCloudPointAt, findPointCell } from "./cloudView";
 import { showRipple } from "./feedback";
 import { inspectCloudPoint, inspectMapPoint } from "./inspect";
 import { findMapCell, isNearFirstVertex } from "./map";
-import { getMapPoint, type PointerHandlers, setDragMode } from "./scene";
+import { getMapPoint, setDragMode } from "./scene";
 import { closeDraft, toggleCell } from "./selected";
 import {
   CLICK_MAX_MOVE_PX,
@@ -22,8 +29,6 @@ function dismissTooltip(app: App): void {
 }
 
 let lastControls = "";
-// Where a press on the cloud began, to tell a click from a turn of the cloud
-let cloudPress: [number, number] | null = null;
 
 export function applyControls(app: App): void {
   const replacing = app.transition?.kind === "replace";
@@ -67,37 +72,48 @@ export function setTool(app: App, tool: Tool): void {
   animate(app);
 }
 
-export function createPointerHandlers(app: App): PointerHandlers {
-  return {
-    onClick: (info) => {
-      if (!app.cloud || app.transition) {
-        return;
-      }
-      // A click beside the points is handled at once on pointerup
-      if (info.layer?.id !== "cloud" || info.index < 0) {
-        return;
-      }
-      if (app.tool === "pixel") {
-        const cell = findPointCell(app, info.index);
-        if (cell) {
-          showRipple(info.x, info.y, true);
-          toggleCell(app, cell);
-        }
-        return;
-      }
-      showRipple(info.x, info.y);
-      inspectCloudPoint(app, info.index);
-    },
-    onHover: (info) => {
-      const settled = app.cloud !== null && !app.transition;
-      const point = settled && info.layer?.id === "cloud" ? info.index : -1;
-      if (point !== app.hoveredPoint) {
-        app.hoveredPoint = point;
-        applyControls(app);
-        app.draw();
-      }
-    },
-  };
+/** Show a cloud point as hovered, or no point for -1. */
+function hoverPoint(app: App, point: number): void {
+  if (point !== app.hoveredPoint) {
+    app.hoveredPoint = point;
+    applyControls(app);
+    app.draw();
+  }
+}
+
+/**
+ * Find the cloud point under the pointer, or -1 off the scene.
+ *
+ * The point is looked up at the centre of the screen pixel under the pointer, where
+ * deck.gl's picking on the GPU would find the same point.
+ */
+function findPointerPoint(app: App, event: PointerEvent): number {
+  return event.target === app.scene.deck.getCanvas()
+    ? findCloudPointAt(
+        app,
+        Math.floor(event.clientX) + 0.5,
+        Math.floor(event.clientY) + 0.5,
+      )
+    : -1;
+}
+
+/** Inspect or select the clicked cloud point, or close the tooltip beside the points. */
+function clickCloud(app: App, event: PointerEvent): void {
+  const point = findPointerPoint(app, event);
+  if (point < 0) {
+    dismissTooltip(app);
+    return;
+  }
+  if (app.tool === "pixel") {
+    const cell = findPointCell(app, point);
+    if (cell) {
+      showRipple(event.clientX, event.clientY, true);
+      toggleCell(app, cell);
+    }
+    return;
+  }
+  showRipple(event.clientX, event.clientY);
+  inspectCloudPoint(app, point);
 }
 
 function toMap(app: App, x: number, y: number): [number, number] | null {
@@ -146,7 +162,9 @@ export function initPointer(app: App): void {
     if (event.target !== canvas() || event.button !== 0) {
       return;
     }
-    cloudPress = isSettledCloud(app) ? [event.clientX, event.clientY] : null;
+    app.cloudPress = isSettledCloud(app)
+      ? [event.clientX, event.clientY]
+      : null;
     if (!isOnMap(app)) {
       return;
     }
@@ -161,22 +179,30 @@ export function initPointer(app: App): void {
     app.pointerScreen = onCanvas ? [event.clientX, event.clientY] : null;
     if (isOnMap(app)) {
       applyControls(app);
-      animate(app);
+      animatePointer(app);
+    }
+    // A move with a pressed button turns the cloud, which hovers no new point
+    if (isSettledCloud(app) && event.buttons === 0) {
+      hoverPoint(app, findPointerPoint(app, event));
+    }
+  });
+  // A pointer that leaves the window hovers no point
+  window.addEventListener("pointerout", (event) => {
+    if (event.relatedTarget === null && isSettledCloud(app)) {
+      hoverPoint(app, -1);
     }
   });
   window.addEventListener("pointerup", (event) => {
-    // A click on the cloud beside its points and labels closes the tooltip at once
-    const cloudClick = cloudPress;
-    cloudPress = null;
+    // A press on the cloud that hardly moved is a click, and a longer one turned it
+    const cloudClick = app.cloudPress;
+    app.cloudPress = null;
     if (
       cloudClick &&
       isSettledCloud(app) &&
-      app.hoveredPoint < 0 &&
-      !app.hoveredClass &&
       Math.hypot(event.clientX - cloudClick[0], event.clientY - cloudClick[1]) <
         CLICK_MAX_MOVE_PX
     ) {
-      dismissTooltip(app);
+      clickCloud(app, event);
     }
     const ended = app.press;
     app.press = null;

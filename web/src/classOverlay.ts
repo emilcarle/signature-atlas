@@ -13,10 +13,10 @@ import {
   getClassShares,
   loadClassScores,
 } from "./classes";
+import { replaceCloudAttribute } from "./cloudLayers";
 import { createClassTexture } from "./codes";
 import { blink } from "./feedback";
 import type { LabelClass } from "./release";
-import { replaceCloudAttribute } from "./scene";
 import {
   AREA_ID,
   CLASS_OVERLAYS,
@@ -152,7 +152,7 @@ function requestTileClasses(
   tileClasses.requested = request;
   tileClasses.tablesKey = classTables.key;
   const { tile } = tileClasses;
-  runInWorker("findTileClasses", { png: tile.png, metadata: app.metadata })
+  runInWorker("findTileClasses", { rgba: tile.rgba, metadata: app.metadata })
     .then((pixelClasses) => {
       const key = getTileKey(tile.level, tile.col, tile.row);
       if (

@@ -1,6 +1,10 @@
 import type { ReleaseMetadata } from "./release";
 import type { Bounds } from "./scene";
-import { SELECTION_MAX_POLYGONS, SELECTION_MAX_VERTICES } from "./settings";
+import {
+  CELLS_BIT,
+  SELECTION_MAX_POLYGONS,
+  SELECTION_MAX_VERTICES,
+} from "./settings";
 import { polygonLimit, TEXT, TOO_FEW_VERTICES, vertexLimit } from "./text";
 
 export type Ring = [number, number][];
@@ -200,4 +204,57 @@ export function drawPolygonMask(
     }
   }
   return selected;
+}
+
+/**
+ * Mark each point with a bit for every part of the selection that holds it.
+ *
+ * Polygon i sets bit i and the clicked pixels set CELLS_BIT.
+ *
+ * Args:
+ *   positions: Places of the points in the scene (x, y and z per point).
+ *   polygons: Rings of the selected polygons.
+ *   cells: Clicked pixels by level, column and row.
+ *   metadata: The release's metadata.
+ */
+export function findSelectionBits(
+  positions: Float32Array,
+  polygons: Ring[],
+  cells: { level: number; col: number; row: number }[],
+  metadata: ReleaseMetadata,
+): Uint16Array {
+  const bits = new Uint16Array(positions.length / 3);
+  const ringBounds = polygons.map((ring) => getRingBounds([ring]));
+  // Look the clicked cells up by level, column and row
+  const cellKeys = new Set(
+    cells.map(({ level, col, row }) => `${level}/${col}/${row}`),
+  );
+  const cellLevels = [...new Set(cells.map(({ level }) => level))];
+  for (let point = 0; point < bits.length; point++) {
+    const place: [number, number] = [
+      positions[3 * point],
+      positions[3 * point + 1],
+    ];
+    polygons.forEach((ring, i) => {
+      const [left, bottom, right, top] = ringBounds[i];
+      if (
+        place[0] >= left &&
+        place[0] <= right &&
+        place[1] >= bottom &&
+        place[1] <= top &&
+        isInsideRing(place, ring)
+      ) {
+        bits[point] |= 1 << i;
+      }
+    });
+    // A point lies in a clicked cell when the cell of its level holds its centre
+    const isInCell = cellLevels.some((level) => {
+      const cell = findPixel(metadata, level, place);
+      return cell !== null && cellKeys.has(`${level}/${cell[0]}/${cell[1]}`);
+    });
+    if (isInCell) {
+      bits[point] |= 1 << CELLS_BIT;
+    }
+  }
+  return bits;
 }

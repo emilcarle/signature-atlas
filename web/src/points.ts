@@ -186,6 +186,38 @@ export function drawStackOffsets(
   return offsets;
 }
 
+/** Read the pixels of the area whose centres lie inside a ring from one code tile. */
+export async function selectTilePixels(
+  metadata: ReleaseMetadata,
+  area: string,
+  ring: Ring,
+  level: number,
+  col: number,
+  row: number,
+): Promise<SelectedPixels> {
+  const png = await fetchCodeTile(area, level, col, row);
+  const bounds = getTileBounds(metadata, level, col, row);
+  return runInWorker("selectPixels", { png, view: ring, bounds, metadata }, [
+    png,
+  ]);
+}
+
+/** Join the pixels read from several tiles, in the order of the tiles. */
+export function joinPixels(parts: SelectedPixels[]): SelectedPixels {
+  const count = parts.reduce((sum, part) => sum + part.count, 0);
+  const positions = new Float32Array(3 * count);
+  const codes = new Float32Array(2 * count);
+  const inverseLengths = new Float32Array(count);
+  let offset = 0;
+  for (const part of parts) {
+    positions.set(part.positions, 3 * offset);
+    codes.set(part.codes, 2 * offset);
+    inverseLengths.set(part.inverseLengths, offset);
+    offset += part.count;
+  }
+  return { count, positions, codes, inverseLengths };
+}
+
 export async function buildCloudPoints(
   metadata: ReleaseMetadata,
   projection: Projection,
@@ -201,17 +233,15 @@ export async function buildCloudPoints(
   const tiles = findVisibleTiles(metadata, level, getRingBounds([view]));
   const parts = await Promise.all(
     tiles.map(async ([col, row]) => {
-      const png = await fetchCodeTile(area, level, col, row);
-      const part = await runInWorker(
-        "selectPixels",
-        {
-          png,
-          view,
-          bounds: getTileBounds(metadata, level, col, row),
-          metadata,
-        },
-        [png],
+      const part = await selectTilePixels(
+        metadata,
+        area,
+        view,
+        level,
+        col,
+        row,
       );
+      // Start loading the imagery under the tile's points while other tiles are read
       const imageryTiles = await runInWorker("findPointImageryTiles", {
         positions: part.positions,
         metadata,
@@ -228,17 +258,7 @@ export async function buildCloudPoints(
       return part;
     }),
   );
-  const count = parts.reduce((sum, part) => sum + part.count, 0);
-  const positions = new Float32Array(3 * count);
-  const codes = new Float32Array(2 * count);
-  const inverseLengths = new Float32Array(count);
-  let offset = 0;
-  for (const part of parts) {
-    positions.set(part.positions, 3 * offset);
-    codes.set(part.codes, 2 * offset);
-    inverseLengths.set(part.inverseLengths, offset);
-    offset += part.count;
-  }
+  const { count, positions, codes, inverseLengths } = joinPixels(parts);
   const imageryKeys = [...imageryLoads.keys()];
   const loaded = await Promise.allSettled(imageryLoads.values());
   const imagery = new Map<string, ImageData>();

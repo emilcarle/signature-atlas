@@ -27,6 +27,8 @@ export type ImageryTile = {
   z: number;
   x: number;
   y: number;
+  // The tile's corners in the scene, found once since projecting them is slow
+  corners: [Point, Point, Point, Point];
   texture: Texture;
   shownAt: number;
 };
@@ -172,6 +174,7 @@ function downloadImageryTile(
 
 export async function loadImageryTile(
   device: Device,
+  projection: Projection,
   z: number,
   x: number,
   y: number,
@@ -189,7 +192,14 @@ export async function loadImageryTile(
   });
   texture.copyExternalImage({ image: bitmap });
   bitmap.close();
-  return { z, x, y, texture, shownAt: Number.POSITIVE_INFINITY };
+  return {
+    z,
+    x,
+    y,
+    corners: getImageryCorners(projection, z, x, y),
+    texture,
+    shownAt: Number.POSITIVE_INFINITY,
+  };
 }
 
 export async function loadImageryPixels(

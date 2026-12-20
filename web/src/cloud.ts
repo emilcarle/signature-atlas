@@ -7,7 +7,7 @@ import type { ShaderModule } from "@luma.gl/shadertools";
 import type { CloudResult } from "./api";
 import {
   type SearchProps,
-  searchDefaults,
+  searchDefaultProps,
   sharedGlsl,
   toGlslColor,
   toGlslFloat,
@@ -52,6 +52,8 @@ export type CloudExtensionProps = SearchProps & {
   halfWidth: number;
   pixelSize: number;
   halo: boolean;
+  // True while the points fly between the map and the cloud, or between two clouds
+  flying: boolean;
 };
 
 type Vec4 = [number, number, number, number];
@@ -81,6 +83,7 @@ type CloudUniforms = {
   endCloud: number;
   overlay: number;
   halo: number;
+  flying: number;
 };
 type CloudBindings = {
   cloud_startPositions: Texture;
@@ -118,6 +121,7 @@ layout(std140) uniform cloudUniforms {
   int endCloud;
   int overlay;
   int halo;
+  int flying;
 } cloud;
 `;
 
@@ -161,10 +165,10 @@ float cloud_random(uint salt) {
 }
 
 float cloud_similarity(highp usampler2D stage1Scores, highp usampler2D stage2Scores) {
-  return (
-    scoreAt(stage1Scores, int(instanceCodes.x), cloud.stage1ScoreBound)
-    + scoreAt(stage2Scores, int(instanceCodes.y), cloud.stage2ScoreBound)
-  ) * instanceInverseLengths;
+  return similarityAt(
+    stage1Scores, stage2Scores, int(instanceCodes.x), int(instanceCodes.y),
+    instanceInverseLengths, cloud.stage1ScoreBound, cloud.stage2ScoreBound
+  );
 }
 
 float cloud_easeInOut(float t) {
@@ -211,9 +215,16 @@ const cloudModule = {
       size = vec3(0.0);
     `,
     "vs:DECKGL_FILTER_GL_POSITION": `
-      vec3 startPlace = cloud.startCloud == 1 ? cloud_place(cloud_startPositions, cloud.startCentre.xyz) : geometry.worldPosition;
-      vec3 endPlace = cloud.endCloud == 1 ? cloud_place(cloud_endPositions, cloud.endCentre.xyz) : geometry.worldPosition;
-      vec3 placed = cloud_fly(startPlace, endPlace);
+      vec3 placed;
+      // A point flies only during a transition, and otherwise sits at its end place
+      if (cloud.flying == 1) {
+        vec3 startPlace = cloud.startCloud == 1 ? cloud_place(cloud_startPositions, cloud.startCentre.xyz) : geometry.worldPosition;
+        vec3 endPlace = cloud.endCloud == 1 ? cloud_place(cloud_endPositions, cloud.endCentre.xyz) : geometry.worldPosition;
+        placed = cloud_fly(startPlace, endPlace);
+      } else {
+        placed = cloud_place(cloud_endPositions, cloud.endCentre.xyz);
+        cloud_flown = 1.0;
+      }
       vec4 centre = project_position_to_clipspace(placed, vec3(0.0), vec3(0.0));
       float sidePixels = max(
         project_size_to_pixel(cloud.pixelSize) * project.focalDistance / centre.w,
@@ -304,6 +315,7 @@ const cloudModule = {
     endCloud: "i32",
     overlay: "i32",
     halo: "i32",
+    flying: "i32",
   },
   getUniforms: (props?: Partial<CloudUniforms & CloudBindings>) => props ?? {},
 } as const satisfies ShaderModule<
@@ -315,11 +327,11 @@ const cloudModule = {
 export class CloudExtension extends LayerExtension {
   static extensionName = "CloudExtension";
   static defaultProps = {
-    ...searchDefaults,
+    ...searchDefaultProps,
     startPositionTexture: null,
     endPositionTexture: null,
-    startCentre: [0, 0, 0],
-    endCentre: [0, 0, 0],
+    startCentre: { type: "array", value: [0, 0, 0], compare: true },
+    endCentre: { type: "array", value: [0, 0, 0], compare: true },
     startCloud: false,
     endCloud: true,
     liftTime: 0,
@@ -331,6 +343,7 @@ export class CloudExtension extends LayerExtension {
     halfWidth: 1,
     pixelSize: 1,
     halo: false,
+    flying: false,
   };
 
   getShaders() {
@@ -397,6 +410,7 @@ export class CloudExtension extends LayerExtension {
         endCloud: props.endCloud ? 1 : 0,
         overlay: OVERLAYS.indexOf(props.overlay),
         halo: props.halo ? 1 : 0,
+        flying: props.flying ? 1 : 0,
         accentColor: toVec4(props.accentColor),
         startCentre: [...props.startCentre, 0],
         endCentre: [...props.endCentre, 0],
@@ -448,6 +462,28 @@ export function stretchSimilarityAxis(
   };
 }
 
+/** Return a cloud point's place along the x (0), y (1) or z (2) axis of the scene. */
+function getPlaceOnAxis(
+  positions: Float32Array,
+  stage1Count: number,
+  points: CloudPoints,
+  point: number,
+  centre: [number, number, number],
+  halfWidth: number,
+  axis: number,
+): number {
+  const stage1Code = points.codes[2 * point];
+  const stage2Code = points.codes[2 * point + 1];
+  return (
+    (points.inverseLengths[point] *
+      (positions[3 * stage1Code + axis] +
+        positions[3 * (stage1Count + stage2Code) + axis]) -
+      centre[axis] +
+      points.stackOffsets[3 * point + axis]) *
+    halfWidth
+  );
+}
+
 export function getCloudPlace(
   positions: Float32Array,
   stage1Count: number,
@@ -456,18 +492,42 @@ export function getCloudPlace(
   centre: [number, number, number],
   halfWidth: number,
 ): [number, number, number] {
-  const stage1Code = points.codes[2 * point];
-  const stage2Code = points.codes[2 * point + 1];
-  const inverseLength = points.inverseLengths[point];
-  return [0, 1, 2].map(
-    (axis) =>
-      (inverseLength *
-        (positions[3 * stage1Code + axis] +
-          positions[3 * (stage1Count + stage2Code) + axis]) -
-        centre[axis] +
-        points.stackOffsets[3 * point + axis]) *
+  return [0, 1, 2].map((axis) =>
+    getPlaceOnAxis(
+      positions,
+      stage1Count,
+      points,
+      point,
+      centre,
       halfWidth,
+      axis,
+    ),
   ) as [number, number, number];
+}
+
+/** Return the places of a cloud's points in the scene (x, y and z per point). */
+export function getCloudPlaces(
+  positions: Float32Array,
+  stage1Count: number,
+  points: CloudPoints,
+  centre: [number, number, number],
+  halfWidth: number,
+): Float32Array {
+  const places = new Float32Array(3 * points.count);
+  for (let point = 0; point < points.count; point++) {
+    for (let axis = 0; axis < 3; axis++) {
+      places[3 * point + axis] = getPlaceOnAxis(
+        positions,
+        stage1Count,
+        points,
+        point,
+        centre,
+        halfWidth,
+        axis,
+      );
+    }
+  }
+  return places;
 }
 
 export function createPositionTexture(

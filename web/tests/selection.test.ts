@@ -3,10 +3,12 @@ import type { ReleaseMetadata } from "../src/release";
 import {
   buildSelectionPolygons,
   findPolygonProblem,
+  findSelectionBits,
   getViewRing,
   type Ring,
 } from "../src/selection";
 import {
+  CELLS_BIT,
   SELECTION_MAX_POLYGONS,
   SELECTION_MAX_VERTICES,
 } from "../src/settings";
@@ -123,3 +125,38 @@ test.each([
     );
   },
 );
+
+test("a point carries bit i for each polygon i that holds it and CELLS_BIT inside a clicked pixel", () => {
+  // A raster of 4 × 4 pixels of 10 m, centred on the scene's origin
+  const metadata = {
+    pixel_size_m: 10,
+    width: 4,
+    height: 4,
+  } as ReleaseMetadata;
+  const polygons: Ring[] = [
+    [
+      [-20, -20],
+      [0, -20],
+      [0, 20],
+      [-20, 20],
+    ],
+    [
+      [-10, -10],
+      [20, -10],
+      [20, 10],
+      [-10, 10],
+    ],
+  ];
+  // The pixel at level 0, column 3 and row 0 covers x from 10 to 20 and y from 10 to 20
+  const cells = [{ level: 0, col: 3, row: 0 }];
+  const positions = Float32Array.from([
+    ...[-15, 15, 0],
+    ...[-5, 5, 0],
+    ...[15, 5, 0],
+    ...[15, 15, 0],
+  ]);
+
+  const bits = findSelectionBits(positions, polygons, cells, metadata);
+
+  expect([...bits]).toEqual([0b01, 0b11, 0b10, 1 << CELLS_BIT]);
+});

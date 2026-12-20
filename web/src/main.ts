@@ -31,7 +31,6 @@ import {
   refreshClasses,
 } from "./classOverlay";
 import { createPositionTexture } from "./cloud";
-import { pickView, prepareCloudPoints } from "./cloudView";
 import { createClassTexture, createScoreTexture } from "./codes";
 import {
   fillText,
@@ -54,12 +53,7 @@ import { inspectPart } from "./inspect";
 import { initIntro, startIntro } from "./intro";
 import { showTile, showViewport } from "./map";
 import { initPanels, showPanels } from "./panels";
-import {
-  applyControls,
-  createPointerHandlers,
-  initPointer,
-  setTool,
-} from "./pointer";
+import { applyControls, initPointer, setTool } from "./pointer";
 import {
   fetchReleaseLabels,
   fetchReleaseMetadata,
@@ -68,7 +62,7 @@ import {
   type ReleaseLabels,
   type ReleaseMetadata,
 } from "./release";
-import { createScene, type PointerHandlers, sceneBounds } from "./scene";
+import { createScene, sceneBounds } from "./scene";
 import {
   addClass,
   clearCells,
@@ -105,6 +99,7 @@ import { TEXT } from "./text";
 import { initThresholdSlider, showThresholdSlider } from "./thresholdSlider";
 import { type CodeTile, getTileKey } from "./tiles";
 import { initTooltip, showTooltip } from "./tooltip";
+import { pickView, prepareCloudPoints } from "./transition";
 
 function showTools(app: App): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>(
@@ -140,10 +135,6 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
   const rasterBounds = sceneBounds(metadata);
   const backdropZoom = chooseBackdropZoom(projection, rasterBounds);
   let app: App;
-  const handlers: PointerHandlers = {
-    onClick: (info) => pointerHandlers.onClick(info),
-    onHover: (info) => pointerHandlers.onHover(info),
-  };
   const scene = createScene(
     rasterBounds,
     (device) => {
@@ -166,7 +157,6 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
         emptyPositions: createPositionTexture(device, new Float32Array(3)),
       };
     },
-    handlers,
     (viewport) => {
       if (isOnMap(app)) {
         showViewport(app, viewport);
@@ -252,6 +242,7 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
     pointer: null,
     pointerScreen: null,
     press: null,
+    cloudPress: null,
     search: null,
     previous: null,
     fadeStart: Number.NEGATIVE_INFINITY,
@@ -270,13 +261,14 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
     inspection: null,
     latestInspection: 0,
     retired: [],
+    sceneLayers: [],
+    sceneChanged: true,
     frame: 0,
     onFrame: () => tick(app),
     draw: () => draw(app),
     onChange: () => {},
     onError,
   };
-  const pointerHandlers = createPointerHandlers(app);
   return app;
 }
 
@@ -291,18 +283,18 @@ async function main(): Promise<void> {
     showSmallScreenNote();
   }
   initIntro(isSmallScreen);
-  await document.fonts.load(`${CLOUD_AXIS_LABEL_SIZE_PX}px ${CLOUD_AXIS_FONT}`);
-  let metadata: ReleaseMetadata;
-  let labels: ReleaseLabels;
+  let release: [ReleaseMetadata, ReleaseLabels];
   try {
-    [metadata, labels] = await Promise.all([
-      fetchReleaseMetadata(AREA_ID),
-      fetchReleaseLabels(AREA_ID),
+    // Load the release while the font of the cloud's axis labels loads
+    [release] = await Promise.all([
+      Promise.all([fetchReleaseMetadata(AREA_ID), fetchReleaseLabels(AREA_ID)]),
+      document.fonts.load(`${CLOUD_AXIS_LABEL_SIZE_PX}px ${CLOUD_AXIS_FONT}`),
     ]);
   } catch {
     showUnavailableNote();
     return;
   }
+  const [metadata, labels] = release;
   initAbout(labels.label_sets);
   const app = createApp(metadata, labels);
   const signatureHandlers: SignatureHandlers = {

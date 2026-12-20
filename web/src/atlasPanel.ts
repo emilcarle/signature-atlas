@@ -25,12 +25,8 @@ const ADD_ICON =
 const ADDED_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" /></svg>';
 
-// The dataset whose signatures are unfolded, if any
-let openDataset: string | null = null;
-
 /** Unfold one dataset and fold all others, or fold every dataset for null. */
 function openAtlasDataset(datasetId: string | null): void {
-  openDataset = datasetId;
   for (const dataset of document.querySelectorAll<HTMLElement>(".dataset")) {
     const open = dataset.dataset.set === datasetId;
     dataset.dataset.open = String(open);
@@ -94,8 +90,9 @@ export function initAtlasPanel(app: App, handlers: AtlasHandlers): void {
         createElement("span", "dataset-name mono", set.name),
         createElement("span", "dataset-count mono"),
       );
+      // A click folds an unfolded dataset and unfolds a folded one
       open.addEventListener("click", () =>
-        openAtlasDataset(openDataset === set.id ? null : set.id),
+        openAtlasDataset(section.dataset.open === "true" ? null : set.id),
       );
       // A swatch that is empty, half lit or lit as none, some or all signatures are active
       const toggle = createElement("button", "dataset-toggle small-button");

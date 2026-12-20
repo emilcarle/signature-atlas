@@ -1,5 +1,6 @@
 import { Deck, OrthographicView } from "@deck.gl/core";
 import { type App, clamp01, clock, easeInOut } from "./app";
+import type { CloudData } from "./cloudLayers";
 import { getElement, restartAnimation } from "./feedback";
 import {
   findMapPlaces,
@@ -8,7 +9,6 @@ import {
   loadIntroPixels,
 } from "./introData";
 import { buildIntroData, introLayers } from "./introLayer";
-import type { CloudData } from "./scene";
 import { setSliderPosition } from "./search";
 import { addClass } from "./selected";
 import {

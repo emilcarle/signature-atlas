@@ -1,4 +1,4 @@
-import type { OrbitViewState, Viewport } from "@deck.gl/core";
+import type { Layer, OrbitViewState, Viewport } from "@deck.gl/core";
 import type { Device, Texture } from "@luma.gl/core";
 import type {
   ClassScores,
@@ -9,10 +9,12 @@ import type {
 } from "./api";
 import type { TileCache } from "./cache";
 import type { ClassTable } from "./classes";
+import type { CloudData } from "./cloudLayers";
+import type { ScreenGrid } from "./cloudPicking";
 import type { ImageryTile, Projection } from "./imagery";
 import type { CloudPoints } from "./points";
 import type { LabelClass, ReleaseLabels, ReleaseMetadata } from "./release";
-import type { Bounds, CloudData, Place, Scene } from "./scene";
+import type { Bounds, Place, Scene } from "./scene";
 import type { Ring, SelectionPolygons } from "./selection";
 import type { Overlay } from "./settings";
 import type { CodeTile } from "./tiles";
@@ -87,6 +89,12 @@ export type Cloud = {
   classKey: string | null;
   shownClasses: ShownClass[];
   classPlaces: { key: string; places: Place[] } | null;
+  // The points' squares on the screen, for the camera and positions they were placed for
+  screenGrid: {
+    camera: OrbitViewState;
+    positions: CloudResult;
+    grid: ScreenGrid;
+  } | null;
 };
 
 export type Transition = {
@@ -196,6 +204,8 @@ export type App = {
   pointer: [number, number] | null;
   pointerScreen: [number, number] | null;
   press: { screen: [number, number]; point: [number, number] } | null;
+  // Where a press on the cloud began, to tell a click from a turn of the cloud
+  cloudPress: [number, number] | null;
   search: Search | null;
   previous: PreviousSearch | null;
   fadeStart: number;
@@ -214,6 +224,9 @@ export type App = {
   inspection: Inspection | null;
   latestInspection: number;
   retired: Texture[];
+  // The scene's layers from the last full draw, and whether more than the pointer moved
+  sceneLayers: Layer[];
+  sceneChanged: boolean;
   frame: number;
   onFrame: () => void;
   draw: () => void;
@@ -238,7 +251,14 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Ask for a frame that redraws the whole scene. */
 export function animate(app: App): void {
+  app.sceneChanged = true;
+  animatePointer(app);
+}
+
+/** Ask for a frame that redraws only what follows the pointer, unless more changed. */
+export function animatePointer(app: App): void {
   if (app.frame === 0) {
     app.frame = requestAnimationFrame(() => {
       app.frame = 0;

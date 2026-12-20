@@ -15,9 +15,11 @@ export type CodeTile = {
   level: number;
   col: number;
   row: number;
+  bounds: Bounds;
+  width: number;
   texture: Texture;
-  png: ArrayBuffer;
-  area: Uint8Array;
+  // The tile's decoded bytes, four per pixel, kept to read pixels without decoding again
+  rgba: Uint8Array;
   // True when every pixel of the tile lies inside the area, so the tile has no edge
   insideArea: boolean;
   shownAt: number;
@@ -27,7 +29,7 @@ export type DecodedTile = {
   width: number;
   height: number;
   rgba: Uint8Array;
-  area: Uint8Array;
+  insideArea: boolean;
 };
 
 export function getTileKey(level: number, col: number, row: number): string {
@@ -92,20 +94,28 @@ export function findVisibleTiles(
   );
 }
 
+/**
+ * List the squares of a level's tile grid in view that the release has no tile for,
+ * since the area does not reach them.
+ *
+ * Args:
+ *   metadata: The release's metadata.
+ *   releaseTiles: Keys of the release's tiles at every level.
+ *   level: Level of the tile grid.
+ *   view: The view's bounds in the scene.
+ */
 export function findEmptyTiles(
   metadata: ReleaseMetadata,
+  releaseTiles: Set<string>,
   level: number,
   view: Bounds,
 ): [number, number][] {
-  const withArea = new Set(
-    metadata.tiles[level].map(([col, row]) => getTileKey(level, col, row)),
-  );
   const tileSpanPx = metadata.tile_size_px * 2 ** level;
   const empty: [number, number][] = [];
   for (let row = 0; row < Math.ceil(metadata.height / tileSpanPx); row++) {
     for (let col = 0; col < Math.ceil(metadata.width / tileSpanPx); col++) {
       if (
-        !withArea.has(getTileKey(level, col, row)) &&
+        !releaseTiles.has(getTileKey(level, col, row)) &&
         overlaps(getTileBounds(metadata, level, col, row), view)
       ) {
         empty.push([col, row]);
@@ -134,6 +144,7 @@ export async function fetchCodeTile(
 
 export async function loadCodeTile(
   device: Device,
+  metadata: ReleaseMetadata,
   area: string,
   level: number,
   col: number,
@@ -141,16 +152,16 @@ export async function loadCodeTile(
   signal: AbortSignal,
 ): Promise<CodeTile> {
   const png = await fetchCodeTile(area, level, col, row, signal);
-  const copy = png.slice(0);
-  const decoded = await runInWorker("decodeTile", { png: copy }, [copy]);
+  const decoded = await runInWorker("decodeTile", { png }, [png]);
   return {
     level,
     col,
     row,
+    bounds: getTileBounds(metadata, level, col, row),
     texture: createTileTexture(device, decoded),
-    png,
-    area: decoded.area,
-    insideArea: !decoded.area.includes(0),
+    width: decoded.width,
+    rgba: decoded.rgba,
+    insideArea: decoded.insideArea,
     shownAt: Number.POSITIVE_INFINITY,
   };
 }
@@ -159,14 +170,18 @@ export function readPackedId(data: ArrayLike<number>, i: number): number {
   return (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 }
 
+/** Decode a code tile, and tell whether all of its pixels lie inside the area. */
 export function decodeCodeTile(png: ArrayBuffer): DecodedTile {
   const image = decode(png);
   const rgba = new Uint8Array(image.data);
-  const area = new Uint8Array(image.width * image.height);
-  for (let pixel = 0; pixel < area.length; pixel++) {
-    area[pixel] = readPackedId(rgba, 4 * pixel) === NO_CODE_ID ? 0 : 1;
+  let insideArea = true;
+  for (let pixel = 0; pixel < image.width * image.height; pixel++) {
+    if (readPackedId(rgba, 4 * pixel) === NO_CODE_ID) {
+      insideArea = false;
+      break;
+    }
   }
-  return { width: image.width, height: image.height, rgba, area };
+  return { width: image.width, height: image.height, rgba, insideArea };
 }
 
 export function createTileTexture(device: Device, tile: DecodedTile): Texture {
@@ -226,15 +241,15 @@ export function getSimilarity(
   );
 }
 
+/** Read a code tile pixel's packed ID and inverse-length byte from the decoded tile. */
 export function readTilePixel(
-  png: ArrayBuffer,
+  tile: CodeTile,
   col: number,
   row: number,
 ): { id: number; inverseLengthByte: number } {
-  const image = decode(png);
-  const i = (row * image.width + col) * image.channels;
+  const i = 4 * (row * tile.width + col);
   return {
-    id: readPackedId(image.data, i),
-    inverseLengthByte: image.data[i + 3],
+    id: readPackedId(tile.rgba, i),
+    inverseLengthByte: tile.rgba[i + 3],
   };
 }

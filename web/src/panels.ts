@@ -6,7 +6,13 @@ import {
   type ViewMode,
 } from "./app";
 import { areClassOverlaysAvailable } from "./classOverlay";
-import { createElement, getElement, showPanel, toCssColor } from "./feedback";
+import {
+  createElement,
+  getElement,
+  needsRebuild,
+  showPanel,
+  toCssColor,
+} from "./feedback";
 import {
   ASSOCIATION_RAMP,
   CLASS_COLORS,
@@ -23,8 +29,6 @@ type LegendRow =
   | { kind: "scale"; title: string; ramp: Rgb[] }
   | { kind: "set"; text: string }
   | { kind: "item"; text: string; color: Rgb; glow: boolean };
-
-let shownLegend = "";
 
 export function initPanels(
   onOverlay: (overlay: Overlay) => void,
@@ -149,9 +153,7 @@ function showLegend(app: App): void {
   const rows = listLegendRows(app);
   const legend = getElement("legend");
   showPanel(legend, rows.length > 0);
-  const key = JSON.stringify(rows);
-  if (key !== shownLegend) {
-    shownLegend = key;
+  if (needsRebuild(legend, rows)) {
     legend.replaceChildren(...rows.map(buildLegendRow));
   }
 }

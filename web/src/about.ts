@@ -72,13 +72,7 @@ const DESIGN_LINKS: Link[] = [
 export function initAbout(labelSets: LabelSet[]): void {
   const panel = getElement("about");
   const aboutButton = getElement<HTMLButtonElement>("about-button");
-  const pages = [
-    buildAtlasPage(),
-    buildDesignPage(),
-    buildAttributionPage(labelSets),
-  ];
-  getElement("about-pages").replaceChildren(...pages);
-  linkParts(pages[1], DESIGN_LINKS);
+  let pages: HTMLElement[] = [];
   let currentPage = 0;
   const showPage = (index: number) => {
     currentPage = Math.min(Math.max(index, 0), pages.length - 1);
@@ -93,7 +87,20 @@ export function initAbout(labelSets: LabelSet[]): void {
     getElement<HTMLButtonElement>("about-next").disabled =
       currentPage === pages.length - 1;
   };
-  showPage(0);
+  // Build the pages when About first opens, so the app starts without their figures
+  const buildPages = () => {
+    if (pages.length > 0) {
+      return;
+    }
+    pages = [
+      buildAtlasPage(),
+      buildDesignPage(),
+      buildAttributionPage(labelSets),
+    ];
+    getElement("about-pages").replaceChildren(...pages);
+    linkParts(pages[1], DESIGN_LINKS);
+    showPage(0);
+  };
   onClick("about-previous", () => showPage(currentPage - 1));
   onClick("about-next", () => showPage(currentPage + 1));
   // Closing goes through the toolbar's button, which keeps its pressed state
@@ -120,7 +127,7 @@ export function initAbout(labelSets: LabelSet[]): void {
     },
     { capture: true },
   );
-  initPanelButton(aboutButton, panel);
+  initPanelButton(aboutButton, panel, buildPages);
 }
 
 // PAGES

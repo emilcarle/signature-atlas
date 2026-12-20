@@ -127,6 +127,15 @@ float scoreAt(highp usampler2D scores, int code, float bound) {
   uint level = texelFetch(scores, ivec2(code % ${CODE_TEXTURE_WIDTH}, code / ${CODE_TEXTURE_WIDTH}), 0).r;
   return float(level) / ${SCORE_LEVEL_MAX}.0 * 2.0 * bound - bound;
 }
+
+// Add the scores of a pixel's two codes and scale the sum by the pixel's inverse length
+float similarityAt(
+  highp usampler2D stage1Scores, highp usampler2D stage2Scores,
+  int stage1Code, int stage2Code, float inverseLength, float stage1Bound, float stage2Bound
+) {
+  return (scoreAt(stage1Scores, stage1Code, stage1Bound) + scoreAt(stage2Scores, stage2Code, stage2Bound))
+    * inverseLength;
+}
 `;
 
 const fs = `\
@@ -176,10 +185,10 @@ int codes_id(vec4 texel) {
 }
 
 float codes_similarity(int id, float inverseLength, highp usampler2D stage1Scores, highp usampler2D stage2Scores) {
-  return (
-    scoreAt(stage1Scores, id >> codes.stage2Bits, codes.stage1ScoreBound)
-    + scoreAt(stage2Scores, id & ((1 << codes.stage2Bits) - 1), codes.stage2ScoreBound)
-  ) * inverseLength;
+  return similarityAt(
+    stage1Scores, stage2Scores, id >> codes.stage2Bits, id & ((1 << codes.stage2Bits) - 1),
+    inverseLength, codes.stage1ScoreBound, codes.stage2ScoreBound
+  );
 }
 
 // Tell whether a tile pixel belongs to the area, reading the nearest pixel at the edge
@@ -364,7 +373,13 @@ export function toVec4([red, green, blue]: Rgb): Vec4 {
   return [red / 255, green / 255, blue / 255, 1];
 }
 
-export const searchDefaults: SearchProps = {
+/**
+ * Default values of the search's props, for the extensions of the map and the cloud.
+ *
+ * Arrays count as changed only when their values change. A layer whose props are all
+ * unchanged skips its update, although its arrays are new in every frame.
+ */
+export const searchDefaultProps = {
   release: null,
   stage1ScoreTexture: null,
   stage2ScoreTexture: null,
@@ -372,25 +387,25 @@ export const searchDefaults: SearchProps = {
   previousStage2ScoreTexture: null,
   threshold: Number.POSITIVE_INFINITY,
   previousThreshold: Number.POSITIVE_INFINITY,
-  ramp: [0, 1],
-  previousRamp: [0, 1],
+  ramp: { type: "array", value: [0, 1], compare: true },
+  previousRamp: { type: "array", value: [0, 1], compare: true },
   searched: false,
   previousSearched: false,
   fade: 1,
-  accentColor: [255, 255, 255],
+  accentColor: { type: "array", value: [255, 255, 255], compare: true },
   overlay: "trueColour",
-};
+} as const;
 
 export class CodeExtension extends LayerExtension {
   static extensionName = "CodeExtension";
   static defaultProps = {
-    ...searchDefaults,
+    ...searchDefaultProps,
     classTexture: null,
     contentOpacity: 1,
     resolutionShare: 1,
     coverFade: 0,
     insideArea: false,
-    textureOffset: [0, 0],
+    textureOffset: { type: "array", value: [0, 0], compare: true },
     textureScale: 1,
   };
 

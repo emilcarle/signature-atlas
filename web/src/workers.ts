@@ -36,7 +36,7 @@ export type WorkerTasks = {
   };
   // Uses the class tables that the workers hold, as setWorkerClassTables sent them
   findTileClasses: {
-    input: { png: ArrayBuffer; metadata: ReleaseMetadata };
+    input: { rgba: Uint8Array; metadata: ReleaseMetadata };
     output: Uint8Array;
   };
   findPointClasses: {
@@ -47,6 +47,15 @@ export type WorkerTasks = {
       metadata: ReleaseMetadata;
     };
     output: Uint8Array;
+  };
+  findSelectionBits: {
+    input: {
+      positions: Float32Array;
+      polygons: Ring[];
+      cells: { level: number; col: number; row: number }[];
+      metadata: ReleaseMetadata;
+    };
+    output: Uint16Array;
   };
 };
 
