@@ -48,6 +48,15 @@ export type WorkerTasks = {
     };
     output: Uint8Array;
   };
+  findSelectionBits: {
+    input: {
+      positions: Float32Array;
+      polygons: Ring[];
+      cells: { level: number; col: number; row: number }[];
+      metadata: ReleaseMetadata;
+    };
+    output: Uint16Array;
+  };
 };
 
 export type WorkerRequest = {

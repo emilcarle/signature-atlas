@@ -1,4 +1,5 @@
 import { decode } from "fast-png";
+import pLimit from "p-limit";
 import { type ClassScores, fetchClassScores } from "./api";
 import type { LabelClass, ReleaseMetadata } from "./release";
 import {
@@ -22,28 +23,7 @@ export type ClassTable = {
 };
 
 const loads = new Map<string, Promise<ClassScores>>();
-const waitingLoads: (() => void)[] = [];
-let runningLoads = 0;
-
-/** Wait until fewer than CLASS_LOADS_AT_ONCE class loads are running. */
-async function startLoad(): Promise<void> {
-  if (runningLoads < CLASS_LOADS_AT_ONCE) {
-    runningLoads++;
-    return;
-  }
-  // The finished load hands its turn to this one
-  await new Promise<void>((resolve) => waitingLoads.push(resolve));
-}
-
-/** Hand the finished load's turn to the next waiting load. */
-function finishLoad(): void {
-  const next = waitingLoads.shift();
-  if (next) {
-    next();
-  } else {
-    runningLoads--;
-  }
-}
+const classLoads = pLimit(CLASS_LOADS_AT_ONCE);
 
 /** Load a class's own search once, at most CLASS_LOADS_AT_ONCE classes at a time. */
 export function loadClassScores(
@@ -55,14 +35,7 @@ export function loadClassScores(
   if (cached) {
     return cached;
   }
-  const load = (async () => {
-    await startLoad();
-    try {
-      return await fetchClassScores(area, key, metadata);
-    } finally {
-      finishLoad();
-    }
-  })();
+  const load = classLoads(() => fetchClassScores(area, key, metadata));
   // Forget a failed load, so the next request tries again
   load.catch(() => loads.delete(key));
   loads.set(key, load);
@@ -163,16 +136,28 @@ function readCurve(table: ClassTable, score: number): number {
 /**
  * Write a pixel's most probable shown class and its probability into pixelClasses.
  *
- * The first of several equally probable classes wins.
+ * Pixels of the same code pair share their class, since a pair's inverse length depends
+ * only on its codes. A pixel takes the class of its pair's first pixel, which
+ * firstPixels holds by packed ID. Among equally probable classes the first one wins.
  */
 function writePixelClass(
   tables: ClassTable[],
-  stage1Code: number,
-  stage2Code: number,
+  firstPixels: Map<number, number>,
+  packedId: number,
   inverseLength: number,
   pixelClasses: Uint8Array,
   pixel: number,
+  metadata: ReleaseMetadata,
 ): void {
+  // Copy the class of an earlier pixel of the same pair
+  const first = firstPixels.get(packedId);
+  if (first !== undefined) {
+    pixelClasses[2 * pixel] = pixelClasses[2 * first];
+    pixelClasses[2 * pixel + 1] = pixelClasses[2 * first + 1];
+    return;
+  }
+  firstPixels.set(packedId, pixel);
+  const [stage1Code, stage2Code] = splitPackedId(packedId, metadata);
   let bestSlot = NO_CLASS;
   let bestProbability = 0;
   // Keep the class that is more probable than every class before it
@@ -190,16 +175,6 @@ function writePixelClass(
   pixelClasses[2 * pixel + 1] = Math.round(bestProbability * 255);
 }
 
-/** Copy a pixel's class and probability to another pixel of the same code pair. */
-function copyPixelClass(
-  pixelClasses: Uint8Array,
-  from: number,
-  to: number,
-): void {
-  pixelClasses[2 * to] = pixelClasses[2 * from];
-  pixelClasses[2 * to + 1] = pixelClasses[2 * from + 1];
-}
-
 /**
  * Find each pixel's most probable shown class and that class's probability.
  *
@@ -214,24 +189,16 @@ export function findPixelClasses(
   const pixelClasses = new Uint8Array(2 * inverseLengths.length);
   const firstPixels = new Map<number, number>();
   for (let pixel = 0; pixel < inverseLengths.length; pixel++) {
-    const stage1Code = codes[2 * pixel];
-    const stage2Code = codes[2 * pixel + 1];
-    // Pixels of the same pair share their class, since a pair's inverse length
-    // depends only on its codes
-    const pair = (stage1Code << metadata.stage2_bits) | stage2Code;
-    const first = firstPixels.get(pair);
-    if (first !== undefined) {
-      copyPixelClass(pixelClasses, first, pixel);
-      continue;
-    }
-    firstPixels.set(pair, pixel);
+    const packedId =
+      (codes[2 * pixel] << metadata.stage2_bits) | codes[2 * pixel + 1];
     writePixelClass(
       tables,
-      stage1Code,
-      stage2Code,
+      firstPixels,
+      packedId,
       inverseLengths[pixel],
       pixelClasses,
       pixel,
+      metadata,
     );
   }
   return pixelClasses;
@@ -249,28 +216,20 @@ export function findTileClasses(
   const firstPixels = new Map<number, number>();
   for (let pixel = 0; pixel < pixelCount; pixel++) {
     const i = pixel * image.channels;
-    const id = readPackedId(image.data, i);
+    const packedId = readPackedId(image.data, i);
     // Pixels outside the area have no class
-    if (id === NO_CODE_ID) {
+    if (packedId === NO_CODE_ID) {
       pixelClasses[2 * pixel] = NO_CLASS;
       continue;
     }
-    // Pixels of the same pair share their class, since a pair's inverse length
-    // depends only on its codes
-    const first = firstPixels.get(id);
-    if (first !== undefined) {
-      copyPixelClass(pixelClasses, first, pixel);
-      continue;
-    }
-    firstPixels.set(id, pixel);
-    const [stage1Code, stage2Code] = splitPackedId(id, metadata);
     writePixelClass(
       tables,
-      stage1Code,
-      stage2Code,
+      firstPixels,
+      packedId,
       getInverseLength(image.data[i + 3], metadata),
       pixelClasses,
       pixel,
+      metadata,
     );
   }
   return pixelClasses;

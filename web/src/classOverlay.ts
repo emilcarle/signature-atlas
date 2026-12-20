@@ -13,10 +13,10 @@ import {
   getClassShares,
   loadClassScores,
 } from "./classes";
+import { replaceCloudAttribute } from "./cloudLayers";
 import { createClassTexture } from "./codes";
 import { blink } from "./feedback";
 import type { LabelClass } from "./release";
-import { replaceCloudAttribute } from "./scene";
 import {
   AREA_ID,
   CLASS_OVERLAYS,

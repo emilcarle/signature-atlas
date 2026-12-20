@@ -45,6 +45,8 @@ export const MOVING_REST_MS = 200;
 export const STAND_IN_LEVEL_STEP = 2;
 export const STAND_IN_MARGIN_SHARE = 0.5;
 export const CODE_TEXTURE_WIDTH = 4096;
+// Layers that lie flat in the scene are drawn in their order, whatever their depth
+export const DRAWN_ON_TOP = { depthCompare: "always" } as const;
 
 export const EOX_TILE_URL =
   "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg";

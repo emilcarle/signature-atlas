@@ -7,7 +7,7 @@ import {
 import { expect, test } from "vitest";
 import type { CloudResult } from "../src/api";
 import { createPositionTexture, stretchSimilarityAxis } from "../src/cloud";
-import { buildHaloData, type CloudData } from "../src/scene";
+import { buildHaloData, type CloudData } from "../src/cloudLayers";
 
 test("each code's three float32 positions reach the GPU in a texel of their own, in code order", async () => {
   const positions = Float32Array.from([1, -1, 0.5, 0.5, 0, 1.25]);

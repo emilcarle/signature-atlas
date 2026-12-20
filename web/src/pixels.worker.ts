@@ -6,71 +6,56 @@ import {
   findPointImageryTiles,
   findSelectedPixels,
 } from "./points";
+import { findSelectionBits } from "./selection";
 import { decodeCodeTile } from "./tiles";
 import type {
   ClassTablesMessage,
   WorkerRequest,
   WorkerResponse,
+  WorkerTasks,
 } from "./workers";
 
 // The class tables that findTileClasses uses, as the page last sent them
 let classTables: ClassTable[] = [];
 
-function runTask(request: WorkerRequest): {
-  output: unknown;
-  transfer: Transferable[];
-} {
-  if (request.task === "decodeTile") {
-    const output = decodeCodeTile(request.input.png);
-    return {
-      output,
-      transfer: [output.rgba.buffer, output.area.buffer] as ArrayBuffer[],
-    };
-  }
-  if (request.task === "findTileClasses") {
-    const { png, metadata } = request.input;
-    const output = findTileClasses(png, classTables, metadata);
-    return { output, transfer: [output.buffer as ArrayBuffer] };
-  }
-  if (request.task === "findPointClasses") {
-    const { codes, inverseLengths, tables, metadata } = request.input;
-    const output = findPixelClasses(tables, codes, inverseLengths, metadata);
-    return { output, transfer: [output.buffer as ArrayBuffer] };
-  }
-  if (request.task === "colorPoints") {
-    const { positions, metadata, imagery, z } = request.input;
-    const output = colorPoints(
-      positions,
-      createProjection(metadata),
-      imagery,
-      z,
-    );
-    return { output, transfer: [output.buffer as ArrayBuffer] };
-  }
-  if (request.task === "drawStackOffsets") {
-    const { codes, stage2Count } = request.input;
-    const output = drawStackOffsets(codes, stage2Count);
-    return { output, transfer: [output.buffer as ArrayBuffer] };
-  }
-  if (request.task === "findPointImageryTiles") {
-    const { positions, metadata, z } = request.input;
-    const output = findPointImageryTiles(
-      positions,
-      createProjection(metadata),
-      z,
-    );
-    return { output, transfer: [] };
-  }
-  const { png, view, bounds, metadata } = request.input;
-  const output = findSelectedPixels(png, view, bounds, metadata);
-  return {
-    output,
-    transfer: [
-      output.positions.buffer,
-      output.codes.buffer,
-      output.inverseLengths.buffer,
-    ] as ArrayBuffer[],
-  };
+// Each task's work, from its input to its output
+const tasks: {
+  [Task in keyof WorkerTasks]: (
+    input: WorkerTasks[Task]["input"],
+  ) => WorkerTasks[Task]["output"];
+} = {
+  decodeTile: ({ png }) => decodeCodeTile(png),
+  selectPixels: ({ png, view, bounds, metadata }) =>
+    findSelectedPixels(png, view, bounds, metadata),
+  findPointImageryTiles: ({ positions, metadata, z }) =>
+    findPointImageryTiles(positions, createProjection(metadata), z),
+  colorPoints: ({ positions, metadata, imagery, z }) =>
+    colorPoints(positions, createProjection(metadata), imagery, z),
+  drawStackOffsets: ({ codes, stage2Count }) =>
+    drawStackOffsets(codes, stage2Count),
+  findTileClasses: ({ png, metadata }) =>
+    findTileClasses(png, classTables, metadata),
+  findPointClasses: ({ codes, inverseLengths, tables, metadata }) =>
+    findPixelClasses(tables, codes, inverseLengths, metadata),
+  findSelectionBits: ({ positions, polygons, cells, metadata }) =>
+    findSelectionBits(positions, polygons, cells, metadata),
+};
+
+/**
+ * List the memory of an output's arrays, which moves to the page instead of being
+ * copied.
+ *
+ * An output is an array of numbers or an object of such arrays. Arrays that share
+ * their memory list it once.
+ */
+function listBuffers(output: unknown): ArrayBuffer[] {
+  const values = ArrayBuffer.isView(output)
+    ? [output]
+    : Object.values(output ?? {});
+  const buffers = values
+    .filter((value) => ArrayBuffer.isView(value))
+    .map((view) => view.buffer as ArrayBuffer);
+  return [...new Set(buffers)];
 }
 
 self.addEventListener(
@@ -88,8 +73,12 @@ self.addEventListener(
 function handleRequest(request: WorkerRequest): void {
   const { id } = request;
   try {
-    const { output, transfer } = runTask(request);
-    self.postMessage({ id, output } satisfies WorkerResponse, { transfer });
+    // The request's task and input belong together, which TypeScript cannot follow
+    const run = tasks[request.task] as (input: unknown) => unknown;
+    const output = run(request.input);
+    self.postMessage({ id, output } satisfies WorkerResponse, {
+      transfer: listBuffers(output),
+    });
   } catch (error) {
     self.postMessage({ id, error: String(error) } satisfies WorkerResponse);
   }

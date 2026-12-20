@@ -15,6 +15,7 @@ export type CodeTile = {
   level: number;
   col: number;
   row: number;
+  bounds: Bounds;
   texture: Texture;
   png: ArrayBuffer;
   area: Uint8Array;
@@ -92,20 +93,28 @@ export function findVisibleTiles(
   );
 }
 
+/**
+ * List the squares of a level's tile grid in view that the release has no tile for,
+ * since the area does not reach them.
+ *
+ * Args:
+ *   metadata: The release's metadata.
+ *   releaseTiles: Keys of the release's tiles at every level.
+ *   level: Level of the tile grid.
+ *   view: The view's bounds in the scene.
+ */
 export function findEmptyTiles(
   metadata: ReleaseMetadata,
+  releaseTiles: Set<string>,
   level: number,
   view: Bounds,
 ): [number, number][] {
-  const withArea = new Set(
-    metadata.tiles[level].map(([col, row]) => getTileKey(level, col, row)),
-  );
   const tileSpanPx = metadata.tile_size_px * 2 ** level;
   const empty: [number, number][] = [];
   for (let row = 0; row < Math.ceil(metadata.height / tileSpanPx); row++) {
     for (let col = 0; col < Math.ceil(metadata.width / tileSpanPx); col++) {
       if (
-        !withArea.has(getTileKey(level, col, row)) &&
+        !releaseTiles.has(getTileKey(level, col, row)) &&
         overlaps(getTileBounds(metadata, level, col, row), view)
       ) {
         empty.push([col, row]);
@@ -134,6 +143,7 @@ export async function fetchCodeTile(
 
 export async function loadCodeTile(
   device: Device,
+  metadata: ReleaseMetadata,
   area: string,
   level: number,
   col: number,
@@ -147,6 +157,7 @@ export async function loadCodeTile(
     level,
     col,
     row,
+    bounds: getTileBounds(metadata, level, col, row),
     texture: createTileTexture(device, decoded),
     png,
     area: decoded.area,

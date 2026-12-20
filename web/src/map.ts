@@ -19,7 +19,6 @@ import {
   loadImageryTile,
 } from "./imagery";
 import {
-  type Bounds,
   backgroundLayer,
   codeTileLayer,
   draftLayers,
@@ -27,9 +26,8 @@ import {
   hoverCellLayers,
   imageryTileLayer,
   selectionLayers,
-  standInLayer,
-  visibleBounds,
-} from "./scene";
+} from "./mapLayers";
+import { type Bounds, visibleBounds } from "./scene";
 import { getSearchProps } from "./search";
 import {
   findPixel,
@@ -202,7 +200,6 @@ function imageryLayers(app: App, opacity: number, now: number): Layer[] {
         key,
         imageryTileLayer(
           tile,
-          app.projection,
           isDesaturated(app),
           opacity * getTileFade(tile.shownAt, now),
         ),
@@ -237,11 +234,7 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
     };
   };
   const loadedLayer = (tile: CodeTile, fade = 1, coverFade = 0) =>
-    codeTileLayer(
-      tile,
-      getTileBounds(metadata, tile.level, tile.col, tile.row),
-      getTileProps(tile, fade, coverFade),
-    );
+    codeTileLayer(tile, getTileProps(tile, fade, coverFade));
   // Stand-ins for a tile of the view, which fade out while that tile fades in by
   // coverFade
   const standInLayers = (col: number, row: number, coverFade = 0): Layer[] => {
@@ -265,14 +258,12 @@ function codeLayers(app: App, opacity: number, now: number): Layer[] {
       .find((ancestor) => ancestor && ancestor.shownAt <= now);
     const coarser = standIn
       ? [
-          standInLayer(
-            standIn,
-            map.level,
+          codeTileLayer(standIn, getTileProps(standIn, 1, coverFade), {
+            level: map.level,
             col,
             row,
-            getTileBounds(metadata, map.level, col, row),
-            getTileProps(standIn, 1, coverFade),
-          ),
+            bounds: getTileBounds(metadata, map.level, col, row),
+          }),
         ]
       : [];
     return [...coarser, ...childLayers];
@@ -302,7 +293,7 @@ export function mapLayers(app: App, opacity: number, now: number): Layer[] {
   const emptySquares = app.map.emptyTiles.map(([col, row]) =>
     getTileBounds(app.metadata, app.map.level, col, row),
   );
-  const layers: Layer[] = [
+  return [
     ...imageryLayers(app, opacity, now),
     backgroundLayer([...getFrameAround(app.rasterBounds), ...emptySquares]),
     ...codeLayers(app, opacity, now),
@@ -314,9 +305,14 @@ export function mapLayers(app: App, opacity: number, now: number): Layer[] {
       opacity,
     ),
   ];
+}
+
+/** Draw the polygon being drawn and the hovered pixel, which follow the pointer. */
+export function pointerLayers(app: App): Layer[] {
   if (!isOnMap(app)) {
-    return layers;
+    return [];
   }
+  const layers: Layer[] = [];
   if (app.draft) {
     layers.push(...draftLayers(app.draft, app.pointer, isNearFirstVertex(app)));
   }
@@ -361,7 +357,12 @@ export function setMapViewport(app: App, viewport: Viewport): void {
   map.view = visibleBounds(viewport);
   map.level = chooseLevel(metadata, viewport.zoom);
   map.neededCodeTiles = findVisibleTiles(metadata, map.level, map.view);
-  map.emptyTiles = findEmptyTiles(metadata, map.level, map.view);
+  map.emptyTiles = findEmptyTiles(
+    metadata,
+    app.releaseTiles,
+    map.level,
+    map.view,
+  );
   map.imageryZoom = chooseImageryZoom(app.projection, viewport.zoom);
   map.neededImageryTiles = findImageryTiles(
     app.projection,
@@ -411,7 +412,7 @@ export function loadTiles(app: App): void {
   const requestCodeTile = (level: number, col: number, row: number) => ({
     key: getTileKey(level, col, row),
     load: (signal: AbortSignal) =>
-      loadCodeTile(gpu.device, AREA_ID, level, col, row, signal),
+      loadCodeTile(gpu.device, metadata, AREA_ID, level, col, row, signal),
   });
   app.codeTiles.need([
     ...map.neededCodeTiles.map(([col, row]) =>
@@ -426,7 +427,8 @@ export function loadTiles(app: App): void {
   ]);
   const requestImageryTile = (z: number, x: number, y: number) => ({
     key: getImageryKey(z, x, y),
-    load: (signal: AbortSignal) => loadImageryTile(gpu.device, z, x, y, signal),
+    load: (signal: AbortSignal) =>
+      loadImageryTile(gpu.device, app.projection, z, x, y, signal),
   });
   app.imageryTiles.need([
     ...map.neededImageryTiles.map(([x, y]) =>

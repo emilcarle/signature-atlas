@@ -1,4 +1,11 @@
-import { type App, animate, isOnMap, isSettledCloud, type Tool } from "./app";
+import {
+  type App,
+  animate,
+  animatePointer,
+  isOnMap,
+  isSettledCloud,
+  type Tool,
+} from "./app";
 import { findPointCell } from "./cloudView";
 import { showRipple } from "./feedback";
 import { inspectCloudPoint, inspectMapPoint } from "./inspect";
@@ -22,8 +29,6 @@ function dismissTooltip(app: App): void {
 }
 
 let lastControls = "";
-// Where a press on the cloud began, to tell a click from a turn of the cloud
-let cloudPress: [number, number] | null = null;
 
 export function applyControls(app: App): void {
   const replacing = app.transition?.kind === "replace";
@@ -146,7 +151,9 @@ export function initPointer(app: App): void {
     if (event.target !== canvas() || event.button !== 0) {
       return;
     }
-    cloudPress = isSettledCloud(app) ? [event.clientX, event.clientY] : null;
+    app.cloudPress = isSettledCloud(app)
+      ? [event.clientX, event.clientY]
+      : null;
     if (!isOnMap(app)) {
       return;
     }
@@ -161,13 +168,13 @@ export function initPointer(app: App): void {
     app.pointerScreen = onCanvas ? [event.clientX, event.clientY] : null;
     if (isOnMap(app)) {
       applyControls(app);
-      animate(app);
+      animatePointer(app);
     }
   });
   window.addEventListener("pointerup", (event) => {
     // A click on the cloud beside its points and labels closes the tooltip at once
-    const cloudClick = cloudPress;
-    cloudPress = null;
+    const cloudClick = app.cloudPress;
+    app.cloudPress = null;
     if (
       cloudClick &&
       isSettledCloud(app) &&

@@ -1,7 +1,7 @@
 import { type App, animate, type Cell, flyTo } from "./app";
 import { loadClassScores } from "./classes";
 import { changeActiveClasses } from "./classOverlay";
-import { flyToCloudPoints, refreshCloud, updateCloudMarks } from "./cloudView";
+import { flyToCloudPoints } from "./cloudView";
 import { type Bounds, frameViewState } from "./scene";
 import { runSearch } from "./search";
 import { findPolygonProblem, getCellRing, getRingBounds } from "./selection";
@@ -14,13 +14,14 @@ import {
   SELECTION_MAX_CLASSES,
 } from "./settings";
 import { cellLimit, signatureLimit, TEXT } from "./text";
+import { refreshCloud, updateCloudMarks } from "./transition";
 
 async function changeSelection(app: App): Promise<void> {
   // A tooltip on a part of the selection may describe a part that changed
   if (app.inspection && app.inspection.target.kind !== "pixel") {
     app.inspection = null;
   }
-  updateCloudMarks(app);
+  updateCloudMarks(app).catch(app.onError);
   app.onChange();
   animate(app);
   await runSearch(app).catch(app.onError);

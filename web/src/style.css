@@ -981,10 +981,10 @@ body[data-view="cloud"] #map-edge {
 .tooltip-loading::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 35%;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 35%
+    100% no-repeat;
   animation: sweep 1.1s ease-in-out infinite;
 }
 
@@ -1410,10 +1410,10 @@ body[data-idle="true"]
 #loading::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 30%;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 30%
+    100% no-repeat;
   animation: sweep 1.1s ease-in-out infinite;
 }
 
@@ -2456,12 +2456,15 @@ body[data-small-screen="true"] #dock {
   }
 }
 
+/* The bars span their track and draw their gradient at its start. Moving them by a
+   share of their own width moves the gradient by the same share of the track, without
+   a new layout in every frame as moving the left edge would need. */
 @keyframes sweep {
   from {
-    left: -30%;
+    transform: translateX(-30%);
   }
   to {
-    left: 100%;
+    transform: translateX(100%);
   }
 }
 

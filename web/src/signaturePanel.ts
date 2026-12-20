@@ -13,6 +13,7 @@ import {
   createMarquee,
   getElement,
   initPanelButton,
+  needsRebuild,
   scrollOnHover,
   spanPanel,
 } from "./feedback";
@@ -51,8 +52,6 @@ export const INSPECT_ICON =
 const PREVIEW_SIZE: [number, number] = [116, 24];
 const CHART_SIZE: [number, number] = [380, 64];
 
-let shownPreview = "";
-let shownParts = "";
 let shownCount = 0;
 
 /** Return each part's weight from the search, if the search matches the selection. */
@@ -211,14 +210,11 @@ function listGroups(app: App, handlers: SignatureHandlers): HTMLElement[] {
 /** Draw the search's signature on the toolbar's button and in the panel. */
 function showPreview(app: App): void {
   const query = app.search?.query ?? null;
-  const key = JSON.stringify(query);
-  if (key === shownPreview) {
+  const preview = getElement("signature-preview");
+  if (!needsRebuild(preview, query)) {
     return;
   }
-  shownPreview = key;
-  getElement("signature-preview").replaceChildren(
-    drawSignature(query, ...PREVIEW_SIZE),
-  );
+  preview.replaceChildren(drawSignature(query, ...PREVIEW_SIZE));
   // The panel's chart stretches to the panel's width, which follows the toolbar
   const chart = drawSignature(query, ...CHART_SIZE);
   chart.setAttribute("preserveAspectRatio", "none");
@@ -248,17 +244,17 @@ export function showSignature(app: App, handlers: SignatureHandlers): void {
     blink(getElement("signature-button"));
   }
   shownCount = count;
-  const key = JSON.stringify([
+  const parts = getElement("signature-parts");
+  const content = [
     app.polygons.length,
     app.cells.length,
-    app.classes.map(({ key: classKey }) => classKey),
+    app.classes.map(({ key }) => key),
     app.search?.parts ?? null,
-  ]);
-  if (key === shownParts) {
+  ];
+  if (!needsRebuild(parts, content)) {
     return;
   }
-  shownParts = key;
-  getElement("signature-parts").replaceChildren(
+  parts.replaceChildren(
     ...(hasSelection(app)
       ? listGroups(app, handlers)
       : [createElement("p", "empty", TEXT.emptySelection)]),
