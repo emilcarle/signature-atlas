@@ -18,6 +18,8 @@ export type CodeTile = {
   texture: Texture;
   png: ArrayBuffer;
   area: Uint8Array;
+  // True when every pixel of the tile lies inside the area, so the tile has no edge
+  insideArea: boolean;
   shownAt: number;
 };
 
@@ -148,6 +150,7 @@ export async function loadCodeTile(
     texture: createTileTexture(device, decoded),
     png,
     area: decoded.area,
+    insideArea: !decoded.area.includes(0),
     shownAt: Number.POSITIVE_INFINITY,
   };
 }

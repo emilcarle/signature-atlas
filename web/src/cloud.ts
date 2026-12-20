@@ -135,6 +135,7 @@ in float instanceInverseLengths;
 in vec3 instanceStackOffsets;
 in float instanceSelected;
 in vec2 instanceClasses;
+in float instancePointIndices;
 
 ${sharedGlsl}
 
@@ -148,8 +149,9 @@ vec3 cloud_place(sampler2D positions, vec3 centre) {
   return (instanceInverseLengths * codeSum - centre + instanceStackOffsets) * cloud.halfWidth;
 }
 
+// A point's random numbers follow from its index in the cloud, so its halo flies with it
 float cloud_random(uint salt) {
-  uint x = uint(gl_InstanceID) * 4u + salt;
+  uint x = uint(instancePointIndices) * 4u + salt;
   x ^= x >> 16;
   x *= 0x7feb352du;
   x ^= x >> 15;
@@ -223,9 +225,6 @@ const cloudModule = {
       position = centre;
       position.xy += project_pixel_size_to_clipspace(geometry.uv * sidePixels / 2.0)
         * centre.w / project.focalDistance;
-      if (cloud.halo == 1 && instanceSelected < 0.5) {
-        position = vec4(2.0, 2.0, 2.0, 1.0);
-      }
     `,
     "vs:#main-end": `
       if (cloud.halo == 0) {
@@ -349,6 +348,7 @@ export class CloudExtension extends LayerExtension {
         type: "unorm8",
         accessor: "getClasses",
       },
+      instancePointIndices: { size: 1, accessor: "getPointIndex" },
     });
   }
 
@@ -497,16 +497,15 @@ export class SquarePointCloudLayer<
   static layerName = "SquarePointCloudLayer";
 
   protected _getModel(): Model {
-    const corners = [
-      -1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0,
-    ];
+    // Four corners in the order of a triangle strip
+    const corners = [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0];
     return new Model(this.context.device, {
       ...this.getShaders(),
       shaderAssembler: this.context.shaderAssembler,
       id: this.props.id,
       bufferLayout: this.getAttributeManager()?.getBufferLayouts(),
       geometry: new Geometry({
-        topology: "triangle-list",
+        topology: "triangle-strip",
         attributes: { positions: new Float32Array(corners) },
       }),
       isInstanced: true,

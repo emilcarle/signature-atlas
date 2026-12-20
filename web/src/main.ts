@@ -25,7 +25,11 @@ import {
 } from "./atlasPanel";
 import { TileCache } from "./cache";
 import { assignClassSlots } from "./classes";
-import { areClassOverlaysAvailable, refreshClasses } from "./classOverlay";
+import {
+  areClassOverlaysAvailable,
+  freeTileClasses,
+  refreshClasses,
+} from "./classOverlay";
 import { createPositionTexture } from "./cloud";
 import { pickView, prepareCloudPoints } from "./cloudView";
 import { createClassTexture, createScoreTexture } from "./codes";
@@ -170,6 +174,7 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
         placeOverlays(app);
       }
     },
+    () => app.draw(),
   );
   const onError = (error: unknown) =>
     showToast(error instanceof Error ? error.message : String(error));
@@ -205,13 +210,16 @@ function createApp(metadata: ReleaseMetadata, labels: ReleaseLabels): App {
       MAX_CACHED_TILES,
       (tile) => showTile(app, tile),
       onError,
-      (texture) => retire(app, texture),
+      (tile) => {
+        retire(app, tile.texture);
+        freeTileClasses(app, tile);
+      },
     ),
     imageryTiles: new TileCache<ImageryTile>(
       MAX_CACHED_IMAGERY_TILES,
       (tile) => showTile(app, tile),
       onError,
-      (texture) => retire(app, texture),
+      (tile) => retire(app, tile.texture),
     ),
     map: {
       level: 0,

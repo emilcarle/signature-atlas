@@ -12,13 +12,13 @@ export class TileCache<T extends { texture: Texture }> {
   readonly #maxTiles: number;
   readonly #onLoad: (tile: T) => void;
   readonly #onError: (error: unknown) => void;
-  readonly #onFree: (texture: Texture) => void;
+  readonly #onFree: (tile: T) => void;
 
   constructor(
     maxTiles: number,
     onLoad: (tile: T) => void,
     onError: (error: unknown) => void,
-    onFree: (texture: Texture) => void,
+    onFree: (tile: T) => void,
   ) {
     this.#maxTiles = maxTiles;
     this.#onLoad = onLoad;
@@ -72,13 +72,20 @@ export class TileCache<T extends { texture: Texture }> {
     }
   }
 
+  /** List the loaded tiles that the last call of need asked for, in the order asked. */
+  listNeeded(): T[] {
+    return [...this.#neededKeys]
+      .map((key) => this.#tiles.get(key))
+      .filter((tile) => tile !== undefined);
+  }
+
   evict(): void {
     for (const [key, tile] of this.#tiles) {
       if (this.#tiles.size <= this.#maxTiles) {
         break;
       }
       if (!this.#neededKeys.has(key)) {
-        this.#onFree(tile.texture);
+        this.#onFree(tile);
         this.#tiles.delete(key);
       }
     }

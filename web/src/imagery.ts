@@ -198,8 +198,11 @@ export async function loadImageryPixels(
   y: number,
 ): Promise<ImageData> {
   const bitmap = await createImageBitmap(await downloadImageryTile(z, x, y));
+  // A canvas that is read keeps its pixels in memory, instead of reading them back from
+  // the GPU
   const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext(
     "2d",
+    { willReadFrequently: true },
   );
   if (!context) {
     throw new Error(TEXT.noCanvas);

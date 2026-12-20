@@ -47,6 +47,8 @@ import {
   HOVER_OPACITY,
   HOVER_RING_PX,
   MERCATOR_WORLD_WIDTH_M,
+  MOVING_RESOLUTION_SHARE,
+  MOVING_REST_MS,
   type Rgb,
   SELECTED_FILL_OPACITY,
   SELECTED_GLOW,
@@ -135,6 +137,8 @@ export type Scene = {
   getCamera: () => OrbitViewState;
   setCamera: (viewState: OrbitViewState) => void;
   makeViewport: (viewState: OrbitViewState) => Viewport | null;
+  markMoving: () => void;
+  getResolutionShare: () => number;
 };
 
 export function createScene(
@@ -142,6 +146,7 @@ export function createScene(
   onDeviceInitialized: (device: Device) => void,
   pointerHandlers: PointerHandlers,
   onViewportChange: (viewport: Viewport) => void,
+  onFullResolution: () => void,
 ): Scene {
   const view = new OrbitView({ orbitAxis: "Z", fovy: 30 });
   let viewState = mapViewState(bounds);
@@ -151,16 +156,38 @@ export function createScene(
       onViewportChange(viewport);
     }
   };
+  // Draw at a lower resolution while the view moves, and at full resolution once the
+  // view has rested
+  let moving = false;
+  let restTimer: number | undefined;
+  const markMoving = () => {
+    window.clearTimeout(restTimer);
+    if (!moving) {
+      moving = true;
+      deck.setProps({
+        useDevicePixels: window.devicePixelRatio * MOVING_RESOLUTION_SHARE,
+      });
+    }
+    restTimer = window.setTimeout(() => {
+      moving = false;
+      deck.setProps({ useDevicePixels: true });
+      // The canvas takes its new size only when the scene is drawn again
+      onFullResolution();
+    }, MOVING_REST_MS);
+  };
   const deck: Deck<OrbitView> = new Deck({
     views: view,
     initialViewState: viewState,
     controller: getController("pan"),
+    // Multisampling smooths edges at a cost that slow GPUs feel in every frame
+    deviceProps: { webgl: { antialias: false } },
     onDeviceInitialized,
     ...pointerHandlers,
     onLoad: () => reportViewport(deck.width, deck.height),
     onResize: ({ width, height }) => reportViewport(width, height),
     onViewStateChange: ({ viewState: newViewState }) => {
       viewState = newViewState;
+      markMoving();
       reportViewport(deck.width, deck.height);
     },
   });
@@ -178,6 +205,8 @@ export function createScene(
         height: deck.height,
         viewState: cameraViewState,
       }),
+    markMoving,
+    getResolutionShare: () => (moving ? MOVING_RESOLUTION_SHARE : 1),
   };
 }
 
@@ -250,6 +279,7 @@ export function codeTileLayer(
     parameters: onTop,
     extensions: [new CodeExtension()],
     ...props,
+    insideArea: tile.insideArea,
   });
 }
 
@@ -269,6 +299,7 @@ export function standInLayer(
     parameters: onTop,
     extensions: [new CodeExtension()],
     ...props,
+    insideArea: tile.insideArea,
     textureOffset: [col * share - tile.col, row * share - tile.row],
     textureScale: share,
   });
@@ -470,12 +501,15 @@ export function cloudHoverLayer(place: Place): ScatterplotLayer<Place> {
   });
 }
 
+export type CloudAttribute = {
+  value: Float32Array | Uint8Array;
+  size: number;
+  normalized?: boolean;
+};
+
 export type CloudData = {
   length: number;
-  attributes: Record<
-    string,
-    { value: Float32Array | Uint8Array; size: number; normalized?: boolean }
-  >;
+  attributes: Record<string, CloudAttribute>;
 };
 
 export function buildCloudData(
@@ -493,26 +527,82 @@ export function buildCloudData(
       getStackOffset: { value: points.stackOffsets, size: 3 },
       getSelected: { value: selected, size: 1 },
       getClasses: { value: pointClasses, size: 2, normalized: true },
+      getPointIndex: {
+        value: Float32Array.from({ length: points.count }, (_, point) => point),
+        size: 1,
+      },
     },
   };
 }
 
+/**
+ * Return the cloud's data with one attribute replaced.
+ *
+ * The other attributes stay the same objects, so deck.gl uploads only the new one.
+ */
+export function replaceCloudAttribute(
+  data: CloudData,
+  accessor: string,
+  attribute: CloudAttribute,
+): CloudData {
+  return { ...data, attributes: { ...data.attributes, [accessor]: attribute } };
+}
+
+/** Build the data of the halo from the selected points, or null if none is selected. */
+export function buildHaloData(
+  data: CloudData,
+  selected: Float32Array,
+): CloudData | null {
+  const selectedPoints: number[] = [];
+  selected.forEach((mark, point) => {
+    if (mark > 0) {
+      selectedPoints.push(point);
+    }
+  });
+  if (selectedPoints.length === 0) {
+    return null;
+  }
+  // Copy the values of the selected points from every attribute
+  const attributes = Object.fromEntries(
+    Object.entries(data.attributes).map(([accessor, attribute]) => {
+      const { value, size } = attribute;
+      const length = selectedPoints.length * size;
+      const picked =
+        value instanceof Float32Array
+          ? new Float32Array(length)
+          : new Uint8Array(length);
+      selectedPoints.forEach((point, i) => {
+        picked.set(value.subarray(point * size, (point + 1) * size), i * size);
+      });
+      return [accessor, { ...attribute, value: picked }];
+    }),
+  );
+  return { length: selectedPoints.length, attributes };
+}
+
+/** Draw the cloud's points, with a halo around the selected points if there are any. */
 export function cloudLayers(
   data: CloudData,
+  haloData: CloudData | null,
   props: CloudExtensionProps,
   opacity: number,
   pickable: boolean,
 ): Layer[] {
+  const halo = haloData
+    ? [
+        new SquarePointCloudLayer<CloudExtensionProps>({
+          id: "cloud-halo",
+          data: haloData,
+          opacity: opacity * CLOUD_HALO_OPACITY,
+          extensions: [new CloudExtension()],
+          parameters: { depthWriteEnabled: false },
+          ...props,
+          halo: true,
+        }),
+      ]
+    : [];
   return [
-    new SquarePointCloudLayer<CloudExtensionProps>({
-      id: "cloud-halo",
-      data,
-      opacity: opacity * CLOUD_HALO_OPACITY,
-      extensions: [new CloudExtension()],
-      parameters: { depthWriteEnabled: false },
-      ...props,
-      halo: true,
-    }),
+    ...halo,
     new SquarePointCloudLayer<CloudExtensionProps>({
       id: "cloud",
       data,

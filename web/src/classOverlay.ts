@@ -16,16 +16,15 @@ import {
 import { createClassTexture } from "./codes";
 import { blink } from "./feedback";
 import type { LabelClass } from "./release";
-import { buildCloudData } from "./scene";
+import { replaceCloudAttribute } from "./scene";
 import {
   AREA_ID,
   CLASS_OVERLAYS,
-  MAX_CACHED_TILES,
   MAX_SHOWN_CLASSES,
   NO_CLASS,
 } from "./settings";
 import { type CodeTile, getTileKey } from "./tiles";
-import { runInWorker } from "./workers";
+import { runInWorker, setWorkerClassTables } from "./workers";
 
 /** Return the active classes, in the order of the release's classes. */
 function listActiveClasses(app: App): LabelClass[] {
@@ -83,6 +82,7 @@ export function refreshClasses(app: App): void {
         return;
       }
       app.classTables = classTables;
+      setWorkerClassTables(classTables.tables);
       // The map recomputes the tiles it draws, the cloud its points
       updatePointClasses(app);
       app.onChange();
@@ -134,8 +134,16 @@ export function changeActiveClasses(app: App): void {
 
 // TILE CLASSES
 
-/** Ask a worker for a tile's most probable shown classes, and upload them. */
-function requestTileClasses(app: App, tileClasses: TileClasses): void {
+/**
+ * Ask a worker for a tile's most probable shown classes, and upload them.
+ *
+ * The worker uses the class tables that it holds, which are app.classTables.
+ */
+function requestTileClasses(
+  app: App,
+  tileClasses: TileClasses,
+  onArrival: () => void,
+): void {
   const { classTables } = app;
   if (!classTables) {
     return;
@@ -144,11 +152,7 @@ function requestTileClasses(app: App, tileClasses: TileClasses): void {
   tileClasses.requested = request;
   tileClasses.tablesKey = classTables.key;
   const { tile } = tileClasses;
-  runInWorker("findTileClasses", {
-    png: tile.png,
-    tables: classTables.tables,
-    metadata: app.metadata,
-  })
+  runInWorker("findTileClasses", { png: tile.png, metadata: app.metadata })
     .then((pixelClasses) => {
       const key = getTileKey(tile.level, tile.col, tile.row);
       if (
@@ -170,6 +174,7 @@ function requestTileClasses(app: App, tileClasses: TileClasses): void {
           size,
         );
       }
+      onArrival();
       animate(app);
     })
     .catch(() => {});
@@ -182,10 +187,15 @@ export function areTileClassesPending(app: App, tile: CodeTile): boolean {
 }
 
 /**
- * Return a tile's classes, and compute them when the map first draws the tile or when
- * the shown classes have changed since.
+ * Return a tile's classes, and compute them when the map first needs the tile or when
+ * the shown classes have changed since. The page calls onArrival when newly computed
+ * classes have arrived.
  */
-export function getTileClasses(app: App, tile: CodeTile): TileClasses | null {
+export function getTileClasses(
+  app: App,
+  tile: CodeTile,
+  onArrival: () => void,
+): TileClasses | null {
   const { classTables } = app;
   if (!classTables) {
     return null;
@@ -195,7 +205,7 @@ export function getTileClasses(app: App, tile: CodeTile): TileClasses | null {
   if (existing) {
     // Keep the old classes on show until the new ones arrive
     if (existing.tablesKey !== classTables.key) {
-      requestTileClasses(app, existing);
+      requestTileClasses(app, existing, onArrival);
     }
     return existing;
   }
@@ -207,24 +217,15 @@ export function getTileClasses(app: App, tile: CodeTile): TileClasses | null {
     drawn: 0,
   };
   app.tileClasses.set(key, tileClasses);
-  requestTileClasses(app, tileClasses);
+  requestTileClasses(app, tileClasses, onArrival);
   return tileClasses;
 }
 
-/** Free the classes of tiles that the map no longer draws, beyond the cache size. */
-export function freeUnusedTileClasses(app: App, drawn: Set<TileClasses>): void {
-  if (app.tileClasses.size <= MAX_CACHED_TILES) {
-    return;
-  }
-  for (const [key, tileClasses] of app.tileClasses) {
-    if (
-      !drawn.has(tileClasses) &&
-      tileClasses.drawn === tileClasses.requested
-    ) {
-      retire(app, tileClasses.texture);
-      app.tileClasses.delete(key);
-    }
-  }
+/** Free a tile's classes when the tile itself leaves the cache. */
+export function freeTileClasses(app: App, tile: CodeTile): void {
+  const key = getTileKey(tile.level, tile.col, tile.row);
+  retire(app, app.tileClasses.get(key)?.texture);
+  app.tileClasses.delete(key);
 }
 
 // CLOUD CLASSES
@@ -251,7 +252,11 @@ function updatePointClasses(app: App): void {
       cloud.classShares = getClassShares(pointClasses);
       cloud.shownClasses = shown;
       cloud.classPlaces = null;
-      cloud.data = buildCloudData(cloud.points, cloud.selected, pointClasses);
+      cloud.data = replaceCloudAttribute(cloud.data, "getClasses", {
+        value: pointClasses,
+        size: 2,
+        normalized: true,
+      });
       app.onChange();
       animate(app);
     })

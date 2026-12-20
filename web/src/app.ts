@@ -72,6 +72,7 @@ export type TileClasses = {
 
 export type Cloud = {
   data: CloudData;
+  haloData: CloudData | null;
   points: CloudPoints;
   pixelSize: number;
   view: SelectionPolygons;

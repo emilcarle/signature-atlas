@@ -27,6 +27,7 @@ import { buildCloudPoints, type CloudPoints, chooseCloudLevel } from "./points";
 import {
   areaViewState,
   buildCloudData,
+  buildHaloData,
   classHazeLayer,
   cloudAxesLayers,
   cloudHoverLayer,
@@ -37,6 +38,7 @@ import {
   frameViewState,
   getViewCorners,
   type Place,
+  replaceCloudAttribute,
 } from "./scene";
 import { getSearchProps } from "./search";
 import {
@@ -165,10 +167,6 @@ function findSelectedPoints(selectionBits: Uint16Array): Float32Array {
   return Float32Array.from(selectionBits, (bits) => (bits > 0 ? 1 : 0));
 }
 
-function rebuildCloudData(cloud: Cloud): void {
-  cloud.data = buildCloudData(cloud.points, cloud.selected, cloud.pointClasses);
-}
-
 export function updateCloudMarks(app: App): void {
   const { cloud } = app;
   if (!cloud) {
@@ -176,7 +174,11 @@ export function updateCloudMarks(app: App): void {
   }
   cloud.selectionBits = findSelectionBits(app, cloud.points);
   cloud.selected = findSelectedPoints(cloud.selectionBits);
-  rebuildCloudData(cloud);
+  cloud.data = replaceCloudAttribute(cloud.data, "getSelected", {
+    value: cloud.selected,
+    size: 1,
+  });
+  cloud.haloData = buildHaloData(cloud.data, cloud.selected);
   animate(app);
 }
 
@@ -272,8 +274,10 @@ function showCloud(app: App): void {
       const selectionBits = findSelectionBits(app, result);
       const selected = findSelectedPoints(selectionBits);
       const pointClasses = new Uint8Array(2 * result.count).fill(NO_CLASS);
+      const data = buildCloudData(result, selected, pointClasses);
       app.cloud = {
-        data: buildCloudData(result, selected, pointClasses),
+        data,
+        haloData: buildHaloData(data, selected),
         points: result,
         pixelSize:
           app.metadata.pixel_size_m *
@@ -732,6 +736,7 @@ export function cloudSceneLayers(
   layers.push(
     ...cloudLayers(
       cloud.data,
+      cloud.haloData,
       {
         ...getSearchProps(app, now),
         startPositionTexture: transition?.startTexture ?? fallback,
