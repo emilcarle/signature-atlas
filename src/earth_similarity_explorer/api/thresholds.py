@@ -32,7 +32,7 @@ import numpy as np
 import obstore
 from obstore.store import ObjectStore
 
-from earth_similarity_explorer.api.tiles import decode_inverse_lengths, split_code_ids
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths
 from earth_similarity_explorer.settings import (
     CLASS_MARK_MIN_GAIN,
     CODE_PIXEL_COUNTS_DTYPE,
@@ -43,6 +43,7 @@ from earth_similarity_explorer.settings import (
 from earth_similarity_explorer.shared.release import (
     ReleaseMetadata,
     get_labelled_pixels_dtype,
+    split_code_ids,
 )
 
 

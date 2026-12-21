@@ -64,7 +64,7 @@ from earth_similarity_explorer.api.thresholds import (
     read_code_pixel_counts,
     read_labelled_pixels,
 )
-from earth_similarity_explorer.api.tiles import decode_inverse_lengths, split_code_ids
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths
 from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
@@ -109,6 +109,7 @@ from earth_similarity_explorer.shared.release import (
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+    split_code_ids,
 )
 from earth_similarity_explorer.shared.search import (
     encode_code_scores,

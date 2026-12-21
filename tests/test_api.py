@@ -168,6 +168,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         ground_signature_alpha=3.0,
         code_pixel_counts_level=0,
         size_bytes=1,
+        cloud_centre=[0.0, 0.0, 0.0],
     )
     release_dir: Path = tmp_path / "test" / "v1"
     release_dir.mkdir(parents=True)

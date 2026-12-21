@@ -641,12 +641,16 @@ stages:
       size: 10363
     - path: src/earth_similarity_explorer/pipeline/stages/release.py
       hash: md5
-      md5: 9d8705c35f3c31f0e538eee4b3b7bb07
-      size: 35642
+      md5: 932b82cfb1e63d9fcdaaad39276e78ba
+      size: 37187
+    - path: src/earth_similarity_explorer/shared/cloud.py
+      hash: md5
+      md5: 0fde1e8591fec6fa95295238dc8a169e
+      size: 14111
     - path: src/earth_similarity_explorer/shared/release.py
       hash: md5
-      md5: bc5dbb019b4a3181defbb5eeb272e5a7
-      size: 12086
+      md5: c281d2e81d8f9e41f4e2c36ad8539be0
+      size: 13279
     - path: src/earth_similarity_explorer/shared/search.py
       hash: md5
       md5: f97a4592ccf94cb7fd0099ea1ee23bad
@@ -658,6 +662,9 @@ stages:
           ground_alpha: 3
       src/earth_similarity_explorer/settings.py:
         AREA_STATISTICS_DTYPE: <f8
+        CLOUD_RADIUS_PERCENTILE: 99.9
+        CLOUD_SAMPLE_SEED: 0
+        CLOUD_SAMPLE_SIZE: 50000
         CODEBOOK_DTYPE: <f4
         CODES_NODATA: 65535
         CODE_PIXEL_COUNTS_DTYPE:
@@ -681,6 +688,7 @@ stages:
           - <u4
           - u1
         LABELLED_PIXEL_CLASSES_DTYPE: <i2
+        POSITION_DTYPE: <f4
         RELEASE_SEED: 0
         SCORE_DTYPE: <u2
       src/earth_similarity_explorer/shared_settings.json:
@@ -689,9 +697,9 @@ stages:
     outs:
     - path: data/release/schlehdorf
       hash: md5
-      md5: 301527bd6b433562b1092390808c6fa8.dir
-      size: 1231937
-      nfiles: 42
+      md5: f2e3218491ed99d911c3977392c96eb7.dir
+      size: 1238531
+      nfiles: 43
   release@upper-bavaria:
     cmd: uv run python -m earth_similarity_explorer.pipeline.stages.release 
       upper-bavaria
@@ -871,8 +879,8 @@ stages:
       size: 34607
     - path: src/earth_similarity_explorer/shared/release.py
       hash: md5
-      md5: bc5dbb019b4a3181defbb5eeb272e5a7
-      size: 12086
+      md5: c281d2e81d8f9e41f4e2c36ad8539be0
+      size: 13279
     params:
       params.yaml:
         evaluation:
@@ -988,8 +996,8 @@ stages:
       size: 14389
     - path: src/earth_similarity_explorer/shared/release.py
       hash: md5
-      md5: bc5dbb019b4a3181defbb5eeb272e5a7
-      size: 12086
+      md5: c281d2e81d8f9e41f4e2c36ad8539be0
+      size: 13279
     params:
       params.yaml:
         signature.class_alpha: 0.003

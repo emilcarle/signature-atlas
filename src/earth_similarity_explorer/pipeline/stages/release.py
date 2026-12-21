@@ -3,8 +3,8 @@
 The stage turns the winning codebook, the code raster and the area statistics of the
 assignment stage and the classes and evaluation classes of the labels stage into a
 release. It writes the codebook, the area statistics, the code pixel counts, the
-labelled pixels and the class scores as binary files, the code tiles of every pyramid
-level as PNGs, and the labels and the release metadata as JSON.
+labelled pixels, the class scores and the area cloud as binary files, the code tiles of
+every pyramid level as PNGs, and the labels and the release metadata as JSON.
 
 Terms of the release are defined in shared.release, those of the codebook in
 pipeline.codebook, those of the code grid in pipeline.stages.assignment, those of the
@@ -32,6 +32,7 @@ from earth_similarity_explorer.pipeline.config import load_area_from_command_lin
 from earth_similarity_explorer.pipeline.label_sets import LabelSet, load_label_set
 from earth_similarity_explorer.pipeline.params import Params, load_params
 from earth_similarity_explorer.settings import (
+    AREA_CLOUD_FILE,
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     AREA_STATISTICS_FILE,
@@ -63,6 +64,14 @@ from earth_similarity_explorer.settings import (
     STAGE1_CODES_FILE,
     STAGE2_CODES_FILE,
 )
+from earth_similarity_explorer.shared.cloud import (
+    PCA,
+    CloudPositions,
+    CodePairs,
+    count_code_pairs,
+    fit_pca,
+    get_cloud_positions,
+)
 from earth_similarity_explorer.shared.release import (
     ReleaseClass,
     ReleaseLabels,
@@ -71,6 +80,7 @@ from earth_similarity_explorer.shared.release import (
     get_labelled_pixels_dtype,
     get_signature,
     get_signature_matrix,
+    split_code_ids,
 )
 from earth_similarity_explorer.shared.search import (
     encode_code_scores,
@@ -93,6 +103,7 @@ def build_metadata(
     ground_signature_alpha: float,
     code_pixel_counts_level: int,
     size_bytes: int,
+    cloud_centre: list[float],
 ) -> ReleaseMetadata:
     """Build the release metadata from the code raster and the codebook's values.
 
@@ -115,6 +126,8 @@ def build_metadata(
         code_pixel_counts_level: Pyramid level whose code tiles the code pixel counts
             come from.
         size_bytes: Total size in bytes of the release's files except the metadata file.
+        cloud_centre: Centre of the area cloud along each cloud axis, divided by the
+            cloud radius (list of 3 floats).
 
     Returns:
         The release metadata (ReleaseMetadata).
@@ -140,6 +153,7 @@ def build_metadata(
             ground_signature_alpha=ground_signature_alpha,
             code_pixel_counts_level=code_pixel_counts_level,
             size_bytes=size_bytes,
+            cloud_centre=cloud_centre,
         )
 
 
@@ -287,11 +301,9 @@ def get_class_score_ranges(
         score_mins: Lowest score of each class (float64 array, classes).
         score_maxs: Highest score of each class (float64 array, classes).
     """
-    # Split each combination's packed ID into its stage-1 code (the bits above the
-    # stage-2 bits) and its stage-2 code (the stage-2 bits)
-    pixel_stage1_codes: np.ndarray = code_pixel_counts["packed_id"] >> stage2_bits
-    pixel_stage2_codes: np.ndarray = code_pixel_counts["packed_id"] & (
-        2**stage2_bits - 1
+    # Split each combination's packed ID into its two codes
+    pixel_stage1_codes, pixel_stage2_codes = split_code_ids(
+        packed_ids=code_pixel_counts["packed_id"], stage2_bits=stage2_bits
     )
     # Look up the exact inverse length of each combination's code pair
     pixel_inverse_lengths: np.ndarray = inverse_lengths[
@@ -698,9 +710,9 @@ def main() -> None:
     and the evaluation classes from the area's labels folder, the label sets that the
     area config names, and the signature's alphas from params.yaml. It writes the
     codebook, the area statistics, the code tiles of every pyramid level, the code
-    pixel counts, the class scores, the labels with each class's score range, mean,
-    signature and score scale, the labelled pixels and the release metadata to the
-    area's release folder.
+    pixel counts, the area cloud, the class scores, the labels with each class's score
+    range, mean, signature and score scale, the labelled pixels and the release
+    metadata to the area's release folder.
     """
     # Read the area config from the command line
     config, _ = load_area_from_command_line(
@@ -781,6 +793,32 @@ def main() -> None:
         inverse_length_max=inverse_length_max,
     )
     (out_dir / CODE_PIXEL_COUNTS_FILE).write_bytes(data=code_pixel_counts.tobytes())
+
+    # Count the area's pixels of each code pair, each with the pair's exact inverse
+    # length
+    counted_stage1_codes, counted_stage2_codes = split_code_ids(
+        packed_ids=code_pixel_counts["packed_id"], stage2_bits=stage2_bits
+    )
+    counted_pairs: CodePairs = count_code_pairs(
+        stage1_codes=counted_stage1_codes,
+        stage2_codes=counted_stage2_codes,
+        inverse_lengths=inverse_lengths[counted_stage1_codes, counted_stage2_codes],
+        pixel_counts=code_pixel_counts["pixel_count"].astype(dtype=np.int64),
+        stage2_count=len(stage2_codes),
+    )
+    # Fit the cloud axes to the area's pixels and write every code's position along
+    # them. The fitted axes are the area's own principal axes, so they need no
+    # reference axes to point the way every cloud of the API points.
+    area_pca: PCA = fit_pca(
+        stage1_means=stage1_means, stage2_codes=stage2_codes, pairs=counted_pairs
+    )
+    area_cloud: CloudPositions = get_cloud_positions(
+        pca=area_pca,
+        stage1_means=stage1_means,
+        stage2_codes=stage2_codes,
+        pairs=counted_pairs,
+    )
+    (out_dir / AREA_CLOUD_FILE).write_bytes(data=area_cloud.code_positions.tobytes())
 
     # Find each class's signature from its mean, as the labels stage finds it
     class_signatures: np.ndarray = get_signature(
@@ -869,6 +907,7 @@ def main() -> None:
         ground_signature_alpha=params.signature.ground_alpha,
         code_pixel_counts_level=code_pixel_counts_level,
         size_bytes=get_release_size(release_dir=out_dir),
+        cloud_centre=area_cloud.centre.tolist(),
     )
     (out_dir / RELEASE_METADATA_FILE).write_text(
         data=metadata.model_dump_json(), encoding="utf-8"

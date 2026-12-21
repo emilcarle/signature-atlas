@@ -65,6 +65,7 @@ AREA_STATISTICS_BIN_FILE: str = "area_statistics.bin"
 CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
+AREA_CLOUD_FILE: str = "area_cloud.bin"
 CODE_TILES_DIR: str = "codes"
 CLASS_SCORES_DIR: str = "class_scores"
 

@@ -25,11 +25,7 @@ from earth_similarity_explorer.api.thresholds import (
     PixelCounts,
     get_combination_similarities,
 )
-from earth_similarity_explorer.api.tiles import (
-    decode_inverse_lengths,
-    read_code_tiles,
-    split_code_ids,
-)
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths, read_code_tiles
 from earth_similarity_explorer.pipeline.codebook import Codebook, get_pixel_errors
 from earth_similarity_explorer.pipeline.embeddings import (
     decode_tile,
@@ -40,6 +36,7 @@ from earth_similarity_explorer.pipeline.embeddings import (
 )
 from earth_similarity_explorer.pipeline.stages.release import get_inverse_lengths
 from earth_similarity_explorer.settings import (
+    AREA_CLOUD_FILE,
     CLASS_SCORES_DIR,
     CLASSES_FILE,
     CLOUD_CENTRE_HEADER,
@@ -65,6 +62,7 @@ from earth_similarity_explorer.shared.release import (
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+    split_code_ids,
 )
 from earth_similarity_explorer.shared.search import (
     encode_code_scores,
@@ -378,6 +376,46 @@ def test_class_signatures_scores_and_scales_follow_from_the_class_means(
             RELEASE_DIR / AREA_ID / CLASS_SCORES_DIR / f"{class_id}.bin"
         ).read_bytes() == encoded_stage1_scores + encoded_stage2_scores
         assert release_class.score_scale == get_search_scale(**codebook)
+
+
+def test_area_cloud_centres_the_counted_pixels_with_the_widest_spread_first(
+    loaded: LoadedArea,
+) -> None:
+    """The area cloud centres the counted pixels within ±1, the widest axis first."""
+    positions: np.ndarray = np.fromfile(
+        file=RELEASE_DIR / AREA_ID / AREA_CLOUD_FILE, dtype=POSITION_DTYPE
+    ).reshape(-1, len(loaded.metadata.cloud_centre))
+    counted: PixelCounts = loaded.combinations
+
+    # Place each combination's pixels as the page will, at their inverse length times
+    # the sum of their two codes' positions, minus the centre
+    places: np.ndarray = (
+        counted.inverse_lengths[:, np.newaxis]
+        * (
+            positions[counted.stage1_codes]
+            + positions[loaded.metadata.stage1_codes + counted.stage2_codes]
+        )
+        - loaded.metadata.cloud_centre
+    )
+    mean: np.ndarray = np.average(a=places, axis=0, weights=counted.pixel_counts)
+    variances: np.ndarray = np.average(
+        a=(places - mean) ** 2, axis=0, weights=counted.pixel_counts
+    )
+    # Share of the pixels within ±1 along each axis, where float32 rounding can put a
+    # pixel at the radius a hair beyond 1
+    within: np.ndarray = np.average(
+        a=np.abs(places) <= 1 + 1e-6, axis=0, weights=counted.pixel_counts
+    )
+
+    assert positions.shape[0] == (
+        loaded.metadata.stage1_codes + loaded.metadata.stage2_codes
+    )
+    # The centre is the mean of a sample of the pixels, so the pixels' mean lies near 0
+    np.testing.assert_allclose(actual=mean, desired=0, atol=0.01)
+    # The radius holds nearly all pixels within ±1 along every axis
+    assert np.all(within >= 0.998)
+    # The first axis is the area's largest principal axis, the third its smallest
+    assert variances[0] > variances[1] > variances[2]
 
 
 def test_inverse_length_byte_matches_the_approximation(
