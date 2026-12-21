@@ -151,6 +151,8 @@ def test_class_keys_join_label_set_and_code_in_class_table_order() -> None:
             "score_max": [0.5, 0.6],
             "curve_scores": [np.array([0.0, 0.2]), np.array([-0.1, 0.1])],
             "curve_probabilities": [np.array([0.0, 1.0]), np.array([0.2, 0.9])],
+            "score_scale": [1.5, 2.0],
+            "signature": [np.full(shape=64, fill_value=0.125)] * 2,
             # A mean of 1 in every band for the first class and of 2 for the second
             **{band: [1.0, 2.0] for band in EMBEDDING_BANDS},
         }

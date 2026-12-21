@@ -239,8 +239,7 @@ def load_area(release: ObjectStore) -> LoadedArea:
 
     The metadata, the labels with the class means, the codebook, the area statistics,
     the code pixel counts and the labelled pixels come from their files. The area's
-    principal axes are computed from the area's covariance. The class signatures are
-    computed from the class means with the class alpha.
+    principal axes are computed from the area's covariance.
 
     Args:
         release: Storage of the area's release folder (obstore ObjectStore).
@@ -279,18 +278,10 @@ def load_area(release: ObjectStore) -> LoadedArea:
         ),
         shape=(1 + len(EMBEDDING_BANDS), len(EMBEDDING_BANDS)),
     )
-    # Calculate the signature matrix of the classes from the area's covariance (64 × 64)
-    class_signature_matrix: np.ndarray = get_signature_matrix(
-        covariance=area_statistics[1:], alpha=metadata.class_signature_alpha
-    )
-    # Read and check the labels, which give the classes with their means and the number
-    # of label sets of the labelled pixels' classes
+    # Read and check the labels, which give the classes with their means and signatures
+    # and the number of label sets of the labelled pixels' classes
     labels: ReleaseLabels = ReleaseLabels.model_validate_json(
         json_data=bytes(obstore.get(store=release, path=RELEASE_LABELS_FILE).bytes())
-    )
-    # Stack the class means as one class per row (classes × 64)
-    class_means: np.ndarray = np.array(
-        object=[release_class.mean for release_class in labels.classes]
     )
     # Find the area's principal axes without reference axes, so each axis points along
     # its largest component
@@ -304,12 +295,12 @@ def load_area(release: ObjectStore) -> LoadedArea:
         covariance=area_statistics[1:],
         combinations=read_code_pixel_counts(release=release, metadata=metadata),
         labels=labels,
-        class_means=class_means,
-        # Find every class's signature at once, as the labels stage found it
-        class_signatures=get_signature(
-            selection_mean=class_means,
-            area_mean=area_statistics[0],
-            signature_matrix=class_signature_matrix,
+        # Stack the class means and signatures as one class per row (classes × 64)
+        class_means=np.array(
+            object=[release_class.mean for release_class in labels.classes]
+        ),
+        class_signatures=np.array(
+            object=[release_class.signature for release_class in labels.classes]
         ),
         labelled_pixels=read_labelled_pixels(
             release=release,

@@ -40,6 +40,7 @@ from earth_similarity_explorer.pipeline.embeddings import (
 )
 from earth_similarity_explorer.pipeline.stages.release import get_inverse_lengths
 from earth_similarity_explorer.settings import (
+    CLASS_SCORES_DIR,
     CLASSES_FILE,
     CLOUD_CENTRE_HEADER,
     CLOUD_SIMILARITY_UNIT_HEADER,
@@ -64,6 +65,10 @@ from earth_similarity_explorer.shared.release import (
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+)
+from earth_similarity_explorer.shared.search import (
+    encode_code_scores,
+    get_search_scale,
 )
 
 AREA_ID: str = "schlehdorf"
@@ -343,6 +348,36 @@ def test_labels_file_holds_the_classes_with_their_exact_means() -> None:
         actual=[label_class.mean for label_class in labels.classes],
         desired=classes[EMBEDDING_BANDS].to_numpy(),
     )
+
+
+def test_class_signatures_scores_and_scales_follow_from_the_class_means(
+    loaded: LoadedArea,
+) -> None:
+    """Each class's stored signature, scores and score scale follow from its mean."""
+    # Each class's signature from its mean and the area's statistics in the release
+    signatures: np.ndarray = get_signature(
+        selection_mean=loaded.class_means,
+        area_mean=loaded.area_mean,
+        signature_matrix=get_signature_matrix(
+            covariance=loaded.covariance, alpha=loaded.metadata.class_signature_alpha
+        ),
+    )
+
+    np.testing.assert_array_equal(actual=loaded.class_signatures, desired=signatures)
+    for class_id, release_class in enumerate(loaded.labels.classes):
+        # The class's own search, scored as the API scores a search
+        codebook: dict[str, np.ndarray | float] = {
+            "stage1_means": loaded.stage1_means,
+            "stage2_codes": loaded.stage2_codes,
+            "stage1_score_bound": loaded.metadata.stage1_score_bound,
+            "stage2_score_bound": loaded.metadata.stage2_score_bound,
+            "query_vector": signatures[class_id],
+        }
+        encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(**codebook)
+        assert (
+            RELEASE_DIR / AREA_ID / CLASS_SCORES_DIR / f"{class_id}.bin"
+        ).read_bytes() == encoded_stage1_scores + encoded_stage2_scores
+        assert release_class.score_scale == get_search_scale(**codebook)
 
 
 def test_inverse_length_byte_matches_the_approximation(

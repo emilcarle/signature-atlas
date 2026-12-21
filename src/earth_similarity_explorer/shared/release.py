@@ -2,8 +2,8 @@
 
 A release holds the files that the search API and the web page serve for one area. These
 are the metadata and the labels as JSON files, the codebook, the area statistics, the
-code pixel counts and the labelled pixels as binary files and the code tiles as PNG
-files.
+code pixel counts, the labelled pixels and the class scores as binary files and the code
+tiles as PNG files.
 
 Every search ranks the area's pixels by a signature. get_signature_matrix turns the
 area's covariance into the signature matrix once per area. get_signature then finds the
@@ -24,6 +24,9 @@ Terms:
         each pixel's packed ID with the high byte first, and A holds its inverse length
         byte. The release stores each tile in CODE_TILES_DIR as
         <level>/<column>_<row>.png.
+    class scores: Score level of every stage-1 code and then of every stage-2 code in a
+        class's own search, which ranks the area's pixels by the class's signature. The
+        release stores each class's scores in CLASS_SCORES_DIR as <class ID>.bin.
     pyramid level: Resolution of the code tiles. Level 0 has the code raster's full
         resolution and each higher level is half as fine as the level below. At level
         L one tile pixel stands for a block of 2^L × 2^L pixels of the code raster.
@@ -46,8 +49,9 @@ Terms:
     class key: A class's label set id and its code joined by a colon. The API and the
         web page name a class by its key.
 
-Terms of the codebook are defined in pipeline.codebook, those of the label sets in
-pipeline.label_sets and those of the classes in pipeline.stages.labels.
+Terms of the codebook are defined in pipeline.codebook, those of the scores in
+shared.search, those of the label sets in pipeline.label_sets and those of the classes
+in pipeline.stages.labels.
 """
 
 import numpy as np
@@ -170,6 +174,8 @@ class ReleaseClass(BaseModel):
         curve_probabilities: Probability that a pixel belongs to the class at each of
             these scores (list of float).
         mean: Mean of the class's unit approximations (list of 64 floats).
+        signature: The class's signature (list of 64 floats).
+        score_scale: Score scale of the class's own search.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -187,6 +193,10 @@ class ReleaseClass(BaseModel):
     mean: list[float] = Field(
         min_length=len(EMBEDDING_BANDS), max_length=len(EMBEDDING_BANDS)
     )
+    signature: list[float] = Field(
+        min_length=len(EMBEDDING_BANDS), max_length=len(EMBEDDING_BANDS)
+    )
+    score_scale: PositiveFloat
 
 
 class ReleaseLabels(BaseModel):

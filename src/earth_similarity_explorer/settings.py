@@ -57,7 +57,7 @@ METRICS_FILE: str = "metrics.json"
 CLASS_SCORES_FILE: str = "class_scores.parquet"
 QUERY_SCORES_FILE: str = "query_scores.parquet"
 # The release stage writes the files that the API and the web page serve, in the layout
-# a published release keeps, with the code tiles in a subfolder
+# a published release keeps, with the code tiles and the class scores in subfolders
 RELEASE_DIR: Path = DATA_DIR / "release"
 RELEASE_METADATA_FILE: str = "metadata.json"
 CODEBOOK_BIN_FILE: str = "codebook.bin"
@@ -66,6 +66,7 @@ CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
 CODE_TILES_DIR: str = "codes"
+CLASS_SCORES_DIR: str = "class_scores"
 
 
 # ALPHAEARTH EMBEDDINGS AND THEIR EXPORT

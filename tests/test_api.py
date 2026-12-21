@@ -237,6 +237,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                 curve_scores=curve_scores,
                 curve_probabilities=curve_probabilities,
                 mean=[*direction, *[0.0] * (len(EMBEDDING_BANDS) - 2)],
+                # With the area's mean at 0 and its covariance I, a class's signature
+                # is its mean scaled to unit length. The API doesn't read the score
+                # scale.
+                signature=[
+                    *(np.array(object=direction) / np.linalg.norm(x=direction)),
+                    *[0.0] * (len(EMBEDDING_BANDS) - 2),
+                ],
+                score_scale=1.0,
             )
             # The probability of W rises from 0 to 1 between the scores -1 and 1, and
             # that of R stays at 0.5. Both classes score from -1 to 1 in the area. W's

@@ -34,6 +34,8 @@ def build_class(
         curve_scores=curve_scores,
         curve_probabilities=curve_probabilities,
         mean=[0.0] * len(EMBEDDING_BANDS),
+        signature=[1.0, *[0.0] * (len(EMBEDDING_BANDS) - 1)],
+        score_scale=1.0,
     )
 
 

@@ -2,9 +2,9 @@
 
 The stage turns the winning codebook, the code raster and the area statistics of the
 assignment stage and the classes and evaluation classes of the labels stage into a
-release. It writes the codebook, the area statistics, the code pixel counts and the
-labelled pixels as binary files, the code tiles of every pyramid level as PNGs, and the
-labels and the release metadata as JSON.
+release. It writes the codebook, the area statistics, the code pixel counts, the
+labelled pixels and the class scores as binary files, the code tiles of every pyramid
+level as PNGs, and the labels and the release metadata as JSON.
 
 Terms of the release are defined in shared.release, those of the codebook in
 pipeline.codebook, those of the code grid in pipeline.stages.assignment, those of the
@@ -35,6 +35,7 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     AREA_STATISTICS_FILE,
+    CLASS_SCORES_DIR,
     CLASSES_FILE,
     CODE_PIXEL_COUNTS_DTYPE,
     CODE_PIXEL_COUNTS_FILE,
@@ -70,6 +71,10 @@ from earth_similarity_explorer.shared.release import (
     get_labelled_pixels_dtype,
     get_signature,
     get_signature_matrix,
+)
+from earth_similarity_explorer.shared.search import (
+    encode_code_scores,
+    get_search_scale,
 )
 
 
@@ -199,8 +204,9 @@ def build_release_labels(
         classes: The class table of the labels stage, one row per class in class ID
             order. The columns used are label_set, code and name (str), pixels (int64),
             best_f1 and threshold (float64), and curve_scores and curve_probabilities
-            (arrays of float64), score_min and score_max (float64), and the bands of the
-            class mean (float64, one column per band of EMBEDDING_BANDS).
+            (arrays of float64), score_min, score_max and score_scale (float64),
+            signature (array of float64) and the bands of the class mean (float64, one
+            column per band of EMBEDDING_BANDS).
         label_sets: The area's label sets in the order of the area config, keyed by
             their id (dict of str to LabelSet).
 
@@ -234,6 +240,8 @@ def build_release_labels(
                 curve_scores=row["curve_scores"].tolist(),
                 curve_probabilities=row["curve_probabilities"].tolist(),
                 mean=[row[band] for band in EMBEDDING_BANDS],
+                signature=row["signature"].tolist(),
+                score_scale=row["score_scale"],
             )
             for row in classes.to_dict(orient="records")
         ],
@@ -308,6 +316,41 @@ def get_class_score_ranges(
         score_mins.append(float(pixel_scores.min()))
         score_maxs.append(float(pixel_scores.max()))
     return np.array(object=score_mins), np.array(object=score_maxs)
+
+
+def write_class_scores(
+    class_signatures: np.ndarray,
+    stage1_means: np.ndarray,
+    stage2_codes: np.ndarray,
+    stage1_score_bound: float,
+    stage2_score_bound: float,
+    out_dir: Path,
+) -> None:
+    """Write the class scores of every class.
+
+    Args:
+        class_signatures: Signature of each class (float64 array, classes × 64).
+        stage1_means: Stage-1 means (float32 array, K1 × 64).
+        stage2_codes: Stage-2 codes (float32 array, K2 × 64).
+        stage1_score_bound: Score bound of the stage-1 codes.
+        stage2_score_bound: Score bound of the stage-2 codes.
+        out_dir: Folder for the files. Each class gets the file <class ID>.bin, which
+            holds the score level of every stage-1 code and then of every stage-2 code
+            (little-endian uint16 each).
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for class_id, class_signature in enumerate(class_signatures):
+        # Score every code against the class's signature, as the API scores a search
+        encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
+            stage1_means=stage1_means,
+            stage2_codes=stage2_codes,
+            stage1_score_bound=stage1_score_bound,
+            stage2_score_bound=stage2_score_bound,
+            query_vector=class_signature,
+        )
+        (out_dir / f"{class_id}.bin").write_bytes(
+            data=encoded_stage1_scores + encoded_stage2_scores
+        )
 
 
 # CODE TILES
@@ -655,8 +698,9 @@ def main() -> None:
     and the evaluation classes from the area's labels folder, the label sets that the
     area config names, and the signature's alphas from params.yaml. It writes the
     codebook, the area statistics, the code tiles of every pyramid level, the code
-    pixel counts, the labels with each class's score range and mean, the labelled
-    pixels and the release metadata to the area's release folder.
+    pixel counts, the class scores, the labels with each class's score range, mean,
+    signature and score scale, the labelled pixels and the release metadata to the
+    area's release folder.
     """
     # Read the area config from the command line
     config, _ = load_area_from_command_line(
@@ -738,7 +782,7 @@ def main() -> None:
     )
     (out_dir / CODE_PIXEL_COUNTS_FILE).write_bytes(data=code_pixel_counts.tobytes())
 
-    # Find each class's signature from its mean, as the labels stage and the API find it
+    # Find each class's signature from its mean, as the labels stage finds it
     class_signatures: np.ndarray = get_signature(
         selection_mean=class_means,
         area_mean=area_mean,
@@ -755,6 +799,29 @@ def main() -> None:
         code_pixel_counts=code_pixel_counts,
         stage2_bits=stage2_bits,
     )
+    # Write each class's own search as the web page receives it, and keep each class's
+    # signature and score scale for the labels
+    stage1_score_bound: float = get_score_bound(codes=stage1_means)
+    stage2_score_bound: float = get_score_bound(codes=stage2_codes)
+    write_class_scores(
+        class_signatures=class_signatures,
+        stage1_means=stage1_means,
+        stage2_codes=stage2_codes,
+        stage1_score_bound=stage1_score_bound,
+        stage2_score_bound=stage2_score_bound,
+        out_dir=out_dir / CLASS_SCORES_DIR,
+    )
+    classes["signature"] = list(class_signatures)
+    classes["score_scale"] = [
+        get_search_scale(
+            stage1_means=stage1_means,
+            stage2_codes=stage2_codes,
+            stage1_score_bound=stage1_score_bound,
+            stage2_score_bound=stage2_score_bound,
+            query_vector=class_signature,
+        )
+        for class_signature in class_signatures
+    ]
     # Write the label sets and classes as JSON. The label sets are named by their YAML
     # file, as in the labels stage
     labels: ReleaseLabels = build_release_labels(
@@ -796,8 +863,8 @@ def main() -> None:
         tiles=tiles,
         inverse_length_min=inverse_length_min,
         inverse_length_max=inverse_length_max,
-        stage1_score_bound=get_score_bound(codes=stage1_means),
-        stage2_score_bound=get_score_bound(codes=stage2_codes),
+        stage1_score_bound=stage1_score_bound,
+        stage2_score_bound=stage2_score_bound,
         class_signature_alpha=params.signature.class_alpha,
         ground_signature_alpha=params.signature.ground_alpha,
         code_pixel_counts_level=code_pixel_counts_level,
