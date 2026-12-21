@@ -19,6 +19,6 @@
   "QUERY_HEADER": "Query",
   "BODY_HASH_HEADER": "x-amz-content-sha256",
   "PINNED_RELEASES": {
-    "upper-bavaria": "v2024.4"
+    "upper-bavaria": "v2024.5"
   }
 }
