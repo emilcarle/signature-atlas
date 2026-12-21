@@ -25,11 +25,7 @@ from earth_similarity_explorer.api.thresholds import (
     PixelCounts,
     get_combination_similarities,
 )
-from earth_similarity_explorer.api.tiles import (
-    decode_inverse_lengths,
-    read_code_tiles,
-    split_code_ids,
-)
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths, read_code_tiles
 from earth_similarity_explorer.pipeline.codebook import Codebook, get_pixel_errors
 from earth_similarity_explorer.pipeline.embeddings import (
     decode_tile,
@@ -40,8 +36,8 @@ from earth_similarity_explorer.pipeline.embeddings import (
 )
 from earth_similarity_explorer.pipeline.stages.release import get_inverse_lengths
 from earth_similarity_explorer.settings import (
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
+    AREA_CLOUD_FILE,
+    CLASS_SCORES_DIR,
     CLASSES_FILE,
     CLOUD_CENTRE_HEADER,
     CLOUD_SIMILARITY_UNIT_HEADER,
@@ -61,11 +57,16 @@ from earth_similarity_explorer.settings import (
     STAGE1_CODES_FILE,
     STAGE2_CODES_FILE,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+    split_code_ids,
+)
+from earth_similarity_explorer.shared.search import (
+    encode_code_scores,
+    get_search_scale,
 )
 
 AREA_ID: str = "schlehdorf"
@@ -325,16 +326,13 @@ def test_release_holds_the_assigned_codebook(
     np.testing.assert_allclose(actual=approximation_errors, desired=assigned_errors)
 
 
-def test_class_means_follow_the_classes_of_the_labels_file() -> None:
-    """Each row of the class means file is the labels stage's mean of the same class."""
+def test_labels_file_holds_the_classes_with_their_exact_means() -> None:
+    """Each class of the labels file reads back with the labels stage's exact mean."""
     labels: ReleaseLabels = ReleaseLabels.model_validate_json(
         json_data=(RELEASE_DIR / AREA_ID / RELEASE_LABELS_FILE).read_text(
             encoding="utf-8"
         )
     )
-    class_means: np.ndarray = np.fromfile(
-        file=RELEASE_DIR / AREA_ID / CLASS_MEANS_BIN_FILE, dtype=CLASS_MEANS_DTYPE
-    ).reshape(-1, len(EMBEDDING_BANDS))
     classes: pd.DataFrame = pd.read_parquet(path=LABELS_DIR / AREA_ID / CLASSES_FILE)
 
     # The labels file names the class table's classes in the same order
@@ -342,10 +340,88 @@ def test_class_means_follow_the_classes_of_the_labels_file() -> None:
         f"{label_set}:{code}"
         for label_set, code in zip(classes["label_set"], classes["code"], strict=True)
     ]
-    # The file stores the means as float32
-    np.testing.assert_allclose(
-        actual=class_means, desired=classes[EMBEDDING_BANDS].to_numpy(), atol=1e-7
+    # The JSON numbers read back as exactly the float64 means the thresholds were set
+    # with
+    np.testing.assert_array_equal(
+        actual=[label_class.mean for label_class in labels.classes],
+        desired=classes[EMBEDDING_BANDS].to_numpy(),
     )
+
+
+def test_class_signatures_scores_and_scales_follow_from_the_class_means(
+    loaded: LoadedArea,
+) -> None:
+    """Each class's stored signature, scores and score scale follow from its mean."""
+    # Each class's signature from its mean and the area's statistics in the release
+    signatures: np.ndarray = get_signature(
+        selection_mean=loaded.class_means,
+        area_mean=loaded.area_mean,
+        signature_matrix=get_signature_matrix(
+            covariance=loaded.covariance, alpha=loaded.metadata.class_signature_alpha
+        ),
+    )
+
+    np.testing.assert_array_equal(actual=loaded.class_signatures, desired=signatures)
+    for class_id, release_class in enumerate(loaded.labels.classes):
+        # The class's own search, scored as the API scores a search
+        codebook: dict[str, np.ndarray | float] = {
+            "stage1_means": loaded.stage1_means,
+            "stage2_codes": loaded.stage2_codes,
+            "stage1_score_bound": loaded.metadata.stage1_score_bound,
+            "stage2_score_bound": loaded.metadata.stage2_score_bound,
+            "query_vector": signatures[class_id],
+        }
+        encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(**codebook)
+        assert (
+            RELEASE_DIR / AREA_ID / CLASS_SCORES_DIR / f"{class_id}.bin"
+        ).read_bytes() == encoded_stage1_scores + encoded_stage2_scores
+        assert release_class.score_scale == get_search_scale(**codebook)
+
+
+def test_area_cloud_centres_the_counted_pixels_with_the_widest_spread_first(
+    loaded: LoadedArea,
+) -> None:
+    """The area cloud centres the counted pixels within ±1, the widest axis first."""
+    positions: np.ndarray = np.fromfile(
+        file=RELEASE_DIR / AREA_ID / AREA_CLOUD_FILE, dtype=POSITION_DTYPE
+    ).reshape(-1, len(loaded.metadata.cloud_centre))
+    counted: PixelCounts = loaded.combinations
+
+    # Place each combination's pixels at the exact inverse length of their code pair,
+    # with which the release fitted the cloud, times the sum of their two codes'
+    # positions, minus the centre. The page rounds the inverse length to a byte, which
+    # can move a large group of pixels that lies at the radius a hair beyond 1.
+    inverse_lengths: np.ndarray = get_inverse_lengths(
+        stage1_means=loaded.stage1_means, stage2_codes=loaded.stage2_codes
+    )[counted.stage1_codes, counted.stage2_codes]
+    places: np.ndarray = (
+        inverse_lengths[:, np.newaxis]
+        * (
+            positions[counted.stage1_codes]
+            + positions[loaded.metadata.stage1_codes + counted.stage2_codes]
+        )
+        - loaded.metadata.cloud_centre
+    )
+    mean: np.ndarray = np.average(a=places, axis=0, weights=counted.pixel_counts)
+    variances: np.ndarray = np.average(
+        a=(places - mean) ** 2, axis=0, weights=counted.pixel_counts
+    )
+    # Share of the pixels within ±1 along each axis, where float32 rounding can put a
+    # pixel at the radius a hair beyond 1
+    within: np.ndarray = np.average(
+        a=np.abs(places) <= 1 + 1e-6, axis=0, weights=counted.pixel_counts
+    )
+
+    assert positions.shape[0] == (
+        loaded.metadata.stage1_codes + loaded.metadata.stage2_codes
+    )
+    # The centre is the mean of a sample of the pixels, so the pixels' mean lies near 0
+    np.testing.assert_allclose(actual=mean, desired=0, atol=0.01)
+    # The radius is the CLOUD_RADIUS_PERCENTILE percentile of the pixels' distances
+    # along all three axes together, so nearly all of these distances lie within ±1
+    assert within.mean() >= 0.998
+    # The first axis is the area's largest principal axis, the third its smallest
+    assert variances[0] > variances[1] > variances[2]
 
 
 def test_inverse_length_byte_matches_the_approximation(

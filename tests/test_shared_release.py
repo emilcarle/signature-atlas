@@ -1,10 +1,15 @@
-"""Tests of the signature (earth_similarity_explorer.shared)."""
+"""Tests of the signature and the packed IDs (shared.release)."""
 
 import numpy as np
 import pytest
 
-from earth_similarity_explorer.settings import EMBEDDING_BANDS
-from earth_similarity_explorer.shared import get_signature, get_signature_matrix
+from earth_similarity_explorer.pipeline.stages.release import pack_code_ids
+from earth_similarity_explorer.settings import CODES_NODATA, EMBEDDING_BANDS
+from earth_similarity_explorer.shared.release import (
+    get_signature,
+    get_signature_matrix,
+    split_code_ids,
+)
 
 
 # HELPER FUNCTIONS
@@ -84,3 +89,19 @@ def test_the_signature_weighs_bands_in_which_the_area_varies_little() -> None:
     )
     # The step in A01 is a whole standard deviation, so the signature points along A01
     assert signature[1] > 0.99
+
+
+def test_split_gives_back_the_codes_the_release_stage_packed() -> None:
+    """A packed ID splits into the codes it was packed from."""
+    # Three pixels in one row (2 bands × 1 × 3) with 5 stage-2 bits, so stage-2 codes
+    # reach 31, and the largest stage-1 code below the raster's no-data value
+    codes: np.ndarray = np.array(
+        object=[[[0, 5, CODES_NODATA - 1]], [[31, 3, 0]]], dtype=np.uint16
+    )
+
+    stage1_codes, stage2_codes = split_code_ids(
+        packed_ids=pack_code_ids(codes=codes, stage2_bits=5), stage2_bits=5
+    )
+
+    np.testing.assert_array_equal(actual=stage1_codes, desired=codes[0])
+    np.testing.assert_array_equal(actual=stage2_codes, desired=codes[1])

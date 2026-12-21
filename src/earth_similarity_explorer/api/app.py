@@ -4,14 +4,14 @@ At start-up the API loads the pinned release of every area. It answers a selecti
 cells, polygons, similar parts and classes with the score of every code and the
 thresholds of the similarity slider. It answers a request for the cloud of a view,
 with or without the query of a search, with the cloud position of every code. It
-answers a request for a class with the score of every code in the class's
-own search, and a request for the information on a pixel with the pixel's most probable
-classes and its signature.
+answers a request for the information on a pixel with the pixel's most probable classes
+and its signature.
 
-Terms of the release are defined in shared, those of the search in api.search, those
-of the slider and the class marks in api.thresholds, those of the selection in
-api.selection, those of the cloud in api.cloud and those of the class probabilities in
-api.classes.
+Terms of the release are defined in shared.release, those of the query and the scores
+in shared.search, those of the ground share in api.search, those of the slider and the
+class marks in api.thresholds, those of the selection in api.selection, those of the
+cloud in shared.cloud, those of the cloud classes in api.cloud and those of the class
+probabilities in api.classes.
 
 Run from the project root with
     uv run uvicorn earth_similarity_explorer.api.app:app
@@ -38,24 +38,11 @@ from earth_similarity_explorer.api.classes import (
     get_class_probabilities,
     get_class_similarities,
 )
-from earth_similarity_explorer.api.cloud import (
-    PCA,
-    CloudPositions,
-    CodePairs,
-    count_code_pairs,
-    draw_pixel_sample,
-    fit_pca,
-    get_class_positions,
-    get_cloud_axes,
-    get_cloud_positions,
-)
+from earth_similarity_explorer.api.cloud import get_class_positions
 from earth_similarity_explorer.api.search import (
     decode_scores,
-    encode_scores,
-    get_score_scale,
     get_selection_alpha,
     get_selection_mean,
-    score_codes,
 )
 from earth_similarity_explorer.api.selection import (
     HighlightQuery,
@@ -76,15 +63,11 @@ from earth_similarity_explorer.api.thresholds import (
     read_code_pixel_counts,
     read_labelled_pixels,
 )
-from earth_similarity_explorer.api.tiles import decode_inverse_lengths, split_code_ids
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths
 from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
-    CLASS_SCALE_HEADER,
-    CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
     CLOUD_EXPLAINED_VARIANCE_HEADER,
     CLOUD_MIN_PAIRS,
@@ -108,11 +91,26 @@ from earth_similarity_explorer.settings import (
     SLIDER_MARKS_HEADER,
     ApiSettings,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.cloud import (
+    PCA,
+    CloudPositions,
+    CodePairs,
+    count_code_pairs,
+    draw_pixel_sample,
+    fit_pca,
+    get_cloud_axes,
+    get_cloud_positions,
+)
+from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+    split_code_ids,
+)
+from earth_similarity_explorer.shared.search import (
+    encode_code_scores,
+    get_search_scale,
 )
 
 
@@ -237,10 +235,9 @@ class LoadedArea:
 def load_area(release: ObjectStore) -> LoadedArea:
     """Load an area's release into memory.
 
-    The metadata, the labels, the codebook, the area statistics, the class means, the
-    code pixel counts and the labelled pixels come from their files. The area's
-    principal axes are computed from the area's covariance. The class signatures are
-    computed from the class means with the class alpha.
+    The metadata, the labels with the class means, the codebook, the area statistics,
+    the code pixel counts and the labelled pixels come from their files. The area's
+    principal axes are computed from the area's covariance.
 
     Args:
         release: Storage of the area's release folder (obstore ObjectStore).
@@ -250,11 +247,10 @@ def load_area(release: ObjectStore) -> LoadedArea:
 
     Raises:
         pydantic.ValidationError: The metadata file or the labels file misses a field or
-            holds an invalid or unknown field.
+            holds an invalid or unknown field, such as a class mean without 64 values.
         ValueError: The codebook file doesn't hold exactly K1 + K2 codes, the area
-            statistics file doesn't hold one mean and one covariance, the class means
-            file doesn't hold one mean per class, or a file of the code pixel counts or
-            the labelled pixels doesn't hold whole records.
+            statistics file doesn't hold one mean and one covariance, or a file of the
+            code pixel counts or the labelled pixels doesn't hold whole records.
     """
     # Read and check the metadata, which gives the number of codes in each stage
     metadata: ReleaseMetadata = ReleaseMetadata.model_validate_json(
@@ -280,24 +276,11 @@ def load_area(release: ObjectStore) -> LoadedArea:
         ),
         shape=(1 + len(EMBEDDING_BANDS), len(EMBEDDING_BANDS)),
     )
-    # Calculate the signature matrix of the classes from the area's covariance (64 × 64)
-    class_signature_matrix: np.ndarray = get_signature_matrix(
-        covariance=area_statistics[1:], alpha=metadata.class_signature_alpha
-    )
-    # Read and check the labels, which give the number of classes in the class means
+    # Read and check the labels, which give the classes with their means and signatures
     # and the number of label sets of the labelled pixels' classes
     labels: ReleaseLabels = ReleaseLabels.model_validate_json(
         json_data=bytes(obstore.get(store=release, path=RELEASE_LABELS_FILE).bytes())
     )
-    # Read the class means as one class per row (classes × 64)
-    # The reshape fails if the file doesn't hold exactly one mean per class
-    class_means: np.ndarray = np.reshape(
-        np.frombuffer(
-            buffer=obstore.get(store=release, path=CLASS_MEANS_BIN_FILE).bytes(),
-            dtype=CLASS_MEANS_DTYPE,
-        ),
-        shape=(len(labels.classes), len(EMBEDDING_BANDS)),
-    ).astype(dtype=np.float64)
     # Find the area's principal axes without reference axes, so each axis points along
     # its largest component
     global_axes, _ = get_cloud_axes(covariance=area_statistics[1:])
@@ -310,12 +293,12 @@ def load_area(release: ObjectStore) -> LoadedArea:
         covariance=area_statistics[1:],
         combinations=read_code_pixel_counts(release=release, metadata=metadata),
         labels=labels,
-        class_means=class_means,
-        # Find every class's signature at once, as the labels stage found it
-        class_signatures=get_signature(
-            selection_mean=class_means,
-            area_mean=area_statistics[0],
-            signature_matrix=class_signature_matrix,
+        # Stack the class means and signatures as one class per row (classes × 64)
+        class_means=np.array(
+            object=[release_class.mean for release_class in labels.classes]
+        ),
+        class_signatures=np.array(
+            object=[release_class.signature for release_class in labels.classes]
         ),
         labelled_pixels=read_labelled_pixels(
             release=release,
@@ -363,8 +346,6 @@ app.add_middleware(
         SELECTION_ALPHA_HEADER,
         SLIDER_MARKS_HEADER,
         QUERY_HEADER,
-        CLASS_SCALE_HEADER,
-        CLASS_SIGNATURE_HEADER,
         CLOUD_EXPLAINED_VARIANCE_HEADER,
         CLOUD_CENTRE_HEADER,
         CLOUD_SIMILARITY_UNIT_HEADER,
@@ -615,72 +596,6 @@ def get_selection_signature(
     )
 
 
-def get_search_scale(loaded: LoadedArea, query_vector: np.ndarray) -> float:
-    """Get the score scale of the search for a query.
-
-    Args:
-        loaded: The area to search (LoadedArea).
-        query_vector: Query of any length (float array, 64).
-
-    Returns:
-        The score scale.
-    """
-    stage1_scores, stage2_scores = score_codes(
-        stage1_means=loaded.stage1_means,
-        stage2_codes=loaded.stage2_codes,
-        query_vector=query_vector,
-    )
-    return get_score_scale(
-        stage1_scores=stage1_scores,
-        stage2_scores=stage2_scores,
-        stage1_score_bound=loaded.metadata.stage1_score_bound,
-        stage2_score_bound=loaded.metadata.stage2_score_bound,
-    )
-
-
-def encode_code_scores(
-    loaded: LoadedArea, query_vector: np.ndarray
-) -> tuple[bytes, bytes]:
-    """Score every code against a query and encode the scores as the page receives them.
-
-    The scores carry the search's score scale.
-
-    Args:
-        loaded: The area to search (LoadedArea).
-        query_vector: Query of any length (float array, 64).
-
-    Returns:
-        encoded_stage1_scores: Score level of each stage-1 code (bytes, one
-            little-endian uint16 per code).
-        encoded_stage2_scores: Score level of each stage-2 code (bytes, one
-            little-endian uint16 per code).
-    """
-    # Score every code against the query
-    stage1_scores, stage2_scores = score_codes(
-        stage1_means=loaded.stage1_means,
-        stage2_codes=loaded.stage2_codes,
-        query_vector=query_vector,
-    )
-    # Stretch both stages' scores by the same factor, so the order of the pixels stays
-    scale: float = get_score_scale(
-        stage1_scores=stage1_scores,
-        stage2_scores=stage2_scores,
-        stage1_score_bound=loaded.metadata.stage1_score_bound,
-        stage2_score_bound=loaded.metadata.stage2_score_bound,
-    )
-    # Encode each stage on its own bound
-    return (
-        encode_scores(
-            scores=stage1_scores * scale,
-            score_bound=loaded.metadata.stage1_score_bound,
-        ),
-        encode_scores(
-            scores=stage2_scores * scale,
-            score_bound=loaded.metadata.stage2_score_bound,
-        ),
-    )
-
-
 def get_page_similarities(
     loaded: LoadedArea,
     combinations: PixelCounts,
@@ -778,7 +693,11 @@ def is_highlighted(
         combinations).
     """
     encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=np.array(object=highlight.query)
+        stage1_means=loaded.stage1_means,
+        stage2_codes=loaded.stage2_codes,
+        stage1_score_bound=loaded.metadata.stage1_score_bound,
+        stage2_score_bound=loaded.metadata.stage2_score_bound,
+        query_vector=np.array(object=highlight.query),
     )
     return (
         get_page_similarities(
@@ -817,7 +736,11 @@ def build_score_response(
         commas, each written so that it reads back as exactly the same number.
     """
     encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=query_vector
+        stage1_means=loaded.stage1_means,
+        stage2_codes=loaded.stage2_codes,
+        stage1_score_bound=loaded.metadata.stage1_score_bound,
+        stage2_score_bound=loaded.metadata.stage2_score_bound,
+        query_vector=query_vector,
     )
     # Step the slider through the similarities that the page decodes, so each threshold
     # highlights on the page the share it was found for
@@ -1007,7 +930,13 @@ def build_cloud_response(
     # score stretched by the search's score scale.
     if query_vector is not None:
         headers[CLOUD_SIMILARITY_UNIT_HEADER] = str(
-            get_search_scale(loaded=loaded, query_vector=query_vector)
+            get_search_scale(
+                stage1_means=loaded.stage1_means,
+                stage2_codes=loaded.stage2_codes,
+                stage1_score_bound=loaded.metadata.stage1_score_bound,
+                stage2_score_bound=loaded.metadata.stage2_score_bound,
+                query_vector=query_vector,
+            )
             * cloud_positions.radius
         )
     # Append the cloud classes to the positions, since a header limits how many classes
@@ -1205,58 +1134,6 @@ def cloud(area: str, cloud_view: CloudView) -> Response:
         ),
         level=level,
         query_vector=query_vector,
-    )
-
-
-@app.get(path="/areas/{area}/classes/{key}")
-def class_scores(area: str, key: str, release: str) -> Response:
-    """Score every code of an area in a class's own search.
-
-    The class's own search ranks the area's pixels by the class's signature. The answer
-    may be cached for good, since it depends only on the class and the release.
-
-    \f
-
-    Args:
-        area: ID of a loaded area.
-        key: Key of one of the release's classes.
-        release: Name of the area's pinned release.
-
-    Returns:
-        HTTP response of the type application/octet-stream. Its body holds the score
-        level of every stage-1 code and then of every stage-2 code (little-endian
-        uint16 each). The header CLASS_SCALE_HEADER holds the search's score scale,
-        which turns a similarity that the page decodes back into a score under the
-        class's signature. The header CLASS_SIGNATURE_HEADER lists the 64 values of the
-        class's signature, separated by commas. Both are written so that they read back
-        as exactly the same number.
-
-    Raises:
-        HTTPException: 404 if the area isn't loaded, the release isn't the pinned one or
-            the release has no class with the key.
-    """
-    loaded: LoadedArea = get_area(area=area)
-    check_release(area=area, release=release)
-    class_id: int | None = find_class_id(loaded=loaded, key=key)
-    if class_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown class: {key}"
-        )
-    # Score every code against the class's signature
-    signature: np.ndarray = loaded.class_signatures[class_id]
-    encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=signature
-    )
-    return Response(
-        content=encoded_stage1_scores + encoded_stage2_scores,
-        media_type="application/octet-stream",
-        headers={
-            CLASS_SCALE_HEADER: str(
-                get_search_scale(loaded=loaded, query_vector=signature)
-            ),
-            CLASS_SIGNATURE_HEADER: ",".join(str(float(value)) for value in signature),
-            "Cache-Control": IMMUTABLE_CACHE_CONTROL,
-        },
     )
 
 

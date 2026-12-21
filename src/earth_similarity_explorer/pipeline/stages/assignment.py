@@ -14,7 +14,7 @@ Terms:
 
 Terms of the codebook are defined in pipeline.codebook, those of the scoring in
 pipeline.scoring, those of the sweep in pipeline.stages.training and those of the
-release in shared.
+release in shared.release.
 
 Run from the project root with
     uv run python -m earth_similarity_explorer.pipeline.stages.assignment <area id>

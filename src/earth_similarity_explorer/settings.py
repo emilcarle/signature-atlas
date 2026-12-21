@@ -57,16 +57,14 @@ METRICS_FILE: str = "metrics.json"
 CLASS_SCORES_FILE: str = "class_scores.parquet"
 QUERY_SCORES_FILE: str = "query_scores.parquet"
 # The release stage writes the files that the API and the web page serve, in the layout
-# a published release keeps, with the code tiles in a subfolder
+# a published release keeps, with the code tiles and the class scores in subfolders
 RELEASE_DIR: Path = DATA_DIR / "release"
 RELEASE_METADATA_FILE: str = "metadata.json"
 CODEBOOK_BIN_FILE: str = "codebook.bin"
 AREA_STATISTICS_BIN_FILE: str = "area_statistics.bin"
 CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
-CLASS_MEANS_BIN_FILE: str = "class_means.bin"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
-LABELLED_PIXEL_CLASSES_FILE: str = "labelled_pixel_classes.bin"
 CODE_TILES_DIR: str = "codes"
 
 
@@ -123,9 +121,6 @@ CODEBOOK_DTYPE: str = "<f4"
 # by row as little-endian float64, since the API inverts the covariance and only the API
 # reads the file
 AREA_STATISTICS_DTYPE: str = "<f8"
-# The release's class means file holds each class's mean approximation as 64 float32
-# values in little-endian byte order, one class after the other in class ID order
-CLASS_MEANS_DTYPE: str = "<f4"
 # The release's code pixel counts file holds one record of 9 bytes per combination of
 # packed ID and inverse length byte, with the number of the area's pixels that have it
 # (as a numpy dtype of named fields in lists, which DVC reads back unchanged)
@@ -133,16 +128,15 @@ CODE_PIXEL_COUNTS_DTYPE: DTypeLike = {
     "names": ["packed_id", "inverse_length_byte", "pixel_count"],
     "formats": ["<u4", "u1", "<u4"],
 }
-# The release's labelled pixels file holds one record of 5 bytes per labelled pixel,
-# with its packed ID and inverse length byte as a code tile holds them (as a numpy dtype
-# of named fields in lists, which DVC reads back unchanged)
+# The release's labelled pixels file holds one record per labelled pixel. A record
+# starts with the pixel's packed ID and inverse length byte as a code tile holds them
+# (as a numpy dtype of named fields in lists, which DVC reads back unchanged)
 LABELLED_PIXELS_DTYPE: DTypeLike = {
     "names": ["packed_id", "inverse_length_byte"],
     "formats": ["<u4", "u1"],
 }
-# The release's labelled pixel classes file holds each labelled pixel's class ID in
-# every label set as little-endian int16, one row per pixel in the order of the
-# labelled pixels file and one column per label set in the order of the labels file
+# A labelled pixel's record ends with its class ID in every label set as little-endian
+# int16, one per label set in the order of the labels file
 LABELLED_PIXEL_CLASSES_DTYPE: str = "<i2"
 # The release keeps this many evaluation pixels as labelled pixels, which place each
 # class on the slider as well as all evaluation pixels do
@@ -246,6 +240,10 @@ IMMUTABLE_CACHE_CONTROL: str = "public, max-age=31536000, immutable"
 SHARED_SETTINGS: dict[str, Any] = json.loads(
     s=(Path(__file__).parent / "shared_settings.json").read_text(encoding="utf-8")
 )
+# The release's folder of class scores and its file of the area cloud, which the page
+# reads
+CLASS_SCORES_DIR: str = SHARED_SETTINGS["CLASS_SCORES_DIR"]
+AREA_CLOUD_FILE: str = SHARED_SETTINGS["AREA_CLOUD_FILE"]
 # Code tiles pack a pixel's stage-1 and stage-2 code into one ID of this many bits (R,
 # G, B), split between the two stages by the codebook. The largest ID marks pixels
 # outside the area.
@@ -272,17 +270,14 @@ SELECTION_MAX_CLASSES: int = SHARED_SETTINGS["SELECTION_MAX_CLASSES"]
 SLIDER_STEPS: int = SHARED_SETTINGS["SLIDER_STEPS"]
 # Response headers that name the pyramid level a selection was read at, the pixels and
 # part weight of each part of a selection (JSON), the alpha of its signature, the class
-# marks of a search, the query of a search, the score scale and signature of a class's
-# own search, the share of a selection's variance along each of its cloud's
-# three axes, the cloud's centre along them, and the page's similarity per unit along a
-# query's axis (lists separated by commas).
+# marks of a search, the query of a search, the share of a selection's variance along
+# each of its cloud's three axes, the cloud's centre along them, and the page's
+# similarity per unit along a query's axis (lists separated by commas).
 SELECTION_LEVEL_HEADER: str = SHARED_SETTINGS["SELECTION_LEVEL_HEADER"]
 SELECTION_PARTS_HEADER: str = SHARED_SETTINGS["SELECTION_PARTS_HEADER"]
 SELECTION_ALPHA_HEADER: str = SHARED_SETTINGS["SELECTION_ALPHA_HEADER"]
 SLIDER_MARKS_HEADER: str = SHARED_SETTINGS["SLIDER_MARKS_HEADER"]
 QUERY_HEADER: str = SHARED_SETTINGS["QUERY_HEADER"]
-CLASS_SCALE_HEADER: str = SHARED_SETTINGS["CLASS_SCALE_HEADER"]
-CLASS_SIGNATURE_HEADER: str = SHARED_SETTINGS["CLASS_SIGNATURE_HEADER"]
 CLOUD_EXPLAINED_VARIANCE_HEADER: str = SHARED_SETTINGS[
     "CLOUD_EXPLAINED_VARIANCE_HEADER"
 ]

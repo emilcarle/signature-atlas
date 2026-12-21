@@ -1,9 +1,9 @@
-"""Release metadata and the signature, which both the pipeline and the API use.
+"""Release file formats and the signature, which both the pipeline and the API use.
 
 A release holds the files that the search API and the web page serve for one area. These
 are the metadata and the labels as JSON files, the codebook, the area statistics, the
-code pixel counts, the class means and the labelled pixels as binary files and the code
-tiles as PNG files.
+code pixel counts, the labelled pixels, the class scores and the area cloud as binary
+files and the code tiles as PNG files.
 
 Every search ranks the area's pixels by a signature. get_signature_matrix turns the
 area's covariance into the signature matrix once per area. get_signature then finds the
@@ -24,6 +24,13 @@ Terms:
         each pixel's packed ID with the high byte first, and A holds its inverse length
         byte. The release stores each tile in CODE_TILES_DIR as
         <level>/<column>_<row>.png.
+    area cloud: Cloud of the area's pixels in the code pixel counts, without a query.
+        The release stores the cloud position of every stage-1 code and then of every
+        stage-2 code in AREA_CLOUD_FILE (three POSITION_DTYPE values x, y and z per
+        code).
+    class scores: Score level of every stage-1 code and then of every stage-2 code in a
+        class's own search, which ranks the area's pixels by the class's signature. The
+        release stores each class's scores in CLASS_SCORES_DIR as <class ID>.bin.
     pyramid level: Resolution of the code tiles. Level 0 has the code raster's full
         resolution and each higher level is half as fine as the level below. At level
         L one tile pixel stands for a block of 2^L × 2^L pixels of the code raster.
@@ -46,7 +53,8 @@ Terms:
     class key: A class's label set id and its code joined by a colon. The API and the
         web page name a class by its key.
 
-Terms of the codebook are defined in pipeline.codebook, those of the label sets in
+Terms of the codebook are defined in pipeline.codebook, those of the scores in
+shared.search, those of the cloud in shared.cloud, those of the label sets in
 pipeline.label_sets and those of the classes in pipeline.stages.labels.
 """
 
@@ -54,10 +62,17 @@ import numpy as np
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+)
+
+from earth_similarity_explorer.settings import (
+    EMBEDDING_BANDS,
+    LABELLED_PIXEL_CLASSES_DTYPE,
+    LABELLED_PIXELS_DTYPE,
 )
 
 
@@ -91,6 +106,8 @@ class ReleaseMetadata(BaseModel):
         code_pixel_counts_level: Pyramid level whose code tiles the code pixel counts
             come from.
         size_bytes: Total size in bytes of the release's files except the metadata file.
+        cloud_centre: Centre of the area cloud along each cloud axis, divided by the
+            cloud radius (list of 3 floats).
     """
 
     # Rejecting unknown fields, so a typo in a field name fails instead of being dropped
@@ -115,6 +132,8 @@ class ReleaseMetadata(BaseModel):
     ground_signature_alpha: PositiveFloat
     code_pixel_counts_level: NonNegativeInt
     size_bytes: PositiveInt
+    # One value per cloud axis
+    cloud_centre: list[float] = Field(min_length=3, max_length=3)
 
 
 class ReleaseLabelSet(BaseModel):
@@ -162,6 +181,9 @@ class ReleaseClass(BaseModel):
             lowest first (list of float).
         curve_probabilities: Probability that a pixel belongs to the class at each of
             these scores (list of float).
+        mean: Mean of the class's unit approximations (list of 64 floats).
+        signature: The class's signature (list of 64 floats).
+        score_scale: Score scale of the class's own search.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -176,12 +198,19 @@ class ReleaseClass(BaseModel):
     score_max: float
     curve_scores: list[float]
     curve_probabilities: list[float]
+    mean: list[float] = Field(
+        min_length=len(EMBEDDING_BANDS), max_length=len(EMBEDDING_BANDS)
+    )
+    signature: list[float] = Field(
+        min_length=len(EMBEDDING_BANDS), max_length=len(EMBEDDING_BANDS)
+    )
+    score_scale: PositiveFloat
 
 
 class ReleaseLabels(BaseModel):
     """The label sets and classes of an area's release as its labels file holds them.
 
-    The classes are in class ID order, which is also the order of the class means file.
+    The classes are in class ID order.
 
     Attributes:
         label_sets: The area's label sets in the order of the area config (list of
@@ -193,6 +222,47 @@ class ReleaseLabels(BaseModel):
 
     label_sets: list[ReleaseLabelSet]
     classes: list[ReleaseClass]
+
+
+# PACKED IDS
+def split_code_ids(
+    packed_ids: np.ndarray, stage2_bits: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Split each packed ID into its stage-1 code and its stage-2 code.
+
+    Args:
+        packed_ids: Packed ID of each pixel (uint32 array of any shape).
+        stage2_bits: Number of lowest bits that hold the stage-2 code.
+
+    Returns:
+        stage1_codes: Stage-1 code of each pixel (uint32 array, same shape as
+            packed_ids).
+        stage2_codes: Stage-2 code of each pixel (uint32 array, same shape as
+            packed_ids).
+    """
+    return packed_ids >> stage2_bits, packed_ids & (2**stage2_bits - 1)
+
+
+# LABELLED PIXELS
+def get_labelled_pixels_dtype(label_set_count: int) -> np.dtype:
+    """Get the record that the labelled pixels file holds for each labelled pixel.
+
+    A record holds the pixel's packed ID and inverse length byte, then its class ID in
+    every label set under the field class_ids.
+
+    Args:
+        label_set_count: Number of label sets in the release's labels.
+
+    Returns:
+        The record of one labelled pixel (numpy structured dtype).
+    """
+    # Append one class ID per label set to the fields of LABELLED_PIXELS_DTYPE
+    return np.dtype(
+        [
+            *np.dtype(LABELLED_PIXELS_DTYPE).descr,
+            ("class_ids", LABELLED_PIXEL_CLASSES_DTYPE, (label_set_count,)),
+        ]
+    )
 
 
 # SIGNATURE

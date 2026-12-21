@@ -17,12 +17,7 @@ import { replaceCloudAttribute } from "./cloudLayers";
 import { createClassTexture } from "./codes";
 import { blink } from "./feedback";
 import type { LabelClass } from "./release";
-import {
-  AREA_ID,
-  CLASS_OVERLAYS,
-  MAX_SHOWN_CLASSES,
-  NO_CLASS,
-} from "./settings";
+import { CLASS_OVERLAYS, MAX_SHOWN_CLASSES, NO_CLASS } from "./settings";
 import { type CodeTile, getTileKey } from "./tiles";
 import { runInWorker, setWorkerClassTables } from "./workers";
 
@@ -99,9 +94,7 @@ export async function loadShownClassTables(app: App): Promise<ClassTables> {
     return app.classTables;
   }
   const scores = await Promise.all(
-    shown.map((shownClass) =>
-      loadClassScores(AREA_ID, shownClass.key, app.metadata),
-    ),
+    shown.map((shownClass) => loadClassScores(app, shownClass.key)),
   );
   return {
     key,

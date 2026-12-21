@@ -153,7 +153,7 @@ stages:
         - src/earth_similarity_explorer/pipeline/label_sets.py
         - src/earth_similarity_explorer/pipeline/embeddings.py
         - src/earth_similarity_explorer/pipeline/scoring.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's label sets and its overrides of the parameters
@@ -189,7 +189,7 @@ stages:
         - src/earth_similarity_explorer/pipeline/embeddings.py
         - src/earth_similarity_explorer/pipeline/label_sets.py
         - src/earth_similarity_explorer/pipeline/scoring.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's overrides of the parameters and its label sets, whose maps give
@@ -242,7 +242,9 @@ stages:
       deps:
         - src/earth_similarity_explorer/pipeline/stages/release.py
         - src/earth_similarity_explorer/pipeline/label_sets.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
+        - src/earth_similarity_explorer/shared/search.py
+        - src/earth_similarity_explorer/shared/cloud.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's label sets, whose YAML files describe each source
@@ -263,7 +265,6 @@ stages:
         - src/earth_similarity_explorer/settings.py:
             - CODEBOOK_DTYPE
             - AREA_STATISTICS_DTYPE
-            - CLASS_MEANS_DTYPE
             - CODE_PIXEL_COUNTS_DTYPE
             - CODE_PIXEL_COUNTS_MAX_TILE_PIXELS
             - LABELLED_PIXELS_DTYPE
@@ -273,8 +274,14 @@ stages:
             - CODE_TILE_SIZE_PX
             - CODES_NODATA
             - INVERSE_LENGTH_BYTE_MAX
+            - SCORE_DTYPE
+            - POSITION_DTYPE
+            - CLOUD_SAMPLE_SIZE
+            - CLOUD_SAMPLE_SEED
+            - CLOUD_RADIUS_PERCENTILE
         # NO_CODE_ID is calculated from it, and DVC reads only plain values
         - src/earth_similarity_explorer/shared_settings.json:
             - CODE_ID_BITS
+            - SCORE_LEVEL_MAX
       outs:
         - data/release/${item}

@@ -28,7 +28,7 @@ from earth_similarity_explorer.settings import (
     SELECTION_MAX_POLYGONS,
     SELECTION_MAX_VERTICES,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # HELPER FUNCTIONS
@@ -103,6 +103,7 @@ def build_metadata() -> ReleaseMetadata:
         ground_signature_alpha=3.0,
         code_pixel_counts_level=0,
         size_bytes=1,
+        cloud_centre=[0.0, 0.0, 0.0],
     )
 
 
@@ -268,6 +269,7 @@ def test_golden_polygon_selects_the_area_pixels_whose_centres_lie_inside_it(
         ground_signature_alpha=3.0,
         code_pixel_counts_level=0,
         size_bytes=1,
+        cloud_centre=[0.0, 0.0, 0.0],
     )
     # Codes (2 bands × 2 × 2) and inverse length bytes of each tile. The selected pixels
     # are (c1, c2, inverse length) = (5, 2, 1.01), (5, 7, 0.99) and an outside pixel in

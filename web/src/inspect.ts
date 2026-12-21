@@ -3,10 +3,10 @@ import {
   type App,
   animate,
   type ClassValue,
+  getLabelClass,
   type Inspection,
   type InspectTarget,
 } from "./app";
-import { loadClassScores } from "./classes";
 import { getPointPlace } from "./cloudView";
 import { findClassMakeup } from "./makeup";
 import { findLoadedTile } from "./map";
@@ -180,9 +180,7 @@ export function inspectPart(
     fillInspection(
       app,
       classNumber,
-      loadClassScores(AREA_ID, target.key, app.metadata).then(
-        ({ signature }) => ({ signature }),
-      ),
+      Promise.resolve({ signature: getLabelClass(app, target.key).signature }),
     );
     return;
   }

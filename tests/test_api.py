@@ -21,10 +21,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
-    CLASS_SCALE_HEADER,
-    CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
     CLOUD_EXPLAINED_VARIANCE_HEADER,
     CLOUD_SIMILARITY_UNIT_HEADER,
@@ -36,9 +32,6 @@ from earth_similarity_explorer.settings import (
     CODES_NODATA,
     EMBEDDING_BANDS,
     IMMUTABLE_CACHE_CONTROL,
-    LABELLED_PIXEL_CLASSES_DTYPE,
-    LABELLED_PIXEL_CLASSES_FILE,
-    LABELLED_PIXELS_DTYPE,
     LABELLED_PIXELS_FILE,
     NO_CODE_ID,
     POSITION_DTYPE,
@@ -59,11 +52,12 @@ from earth_similarity_explorer.settings import (
     SLIDER_MARKS_HEADER,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.release import (
     ReleaseClass,
     ReleaseLabels,
     ReleaseLabelSet,
     ReleaseMetadata,
+    get_labelled_pixels_dtype,
 )
 
 # The top row of the test area's tile, which selects the pixels (0, 0) and (1, 1)
@@ -172,6 +166,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         ground_signature_alpha=3.0,
         code_pixel_counts_level=0,
         size_bytes=1,
+        cloud_centre=[0.0, 0.0, 0.0],
     )
     release_dir: Path = tmp_path / "test" / "v1"
     release_dir.mkdir(parents=True)
@@ -240,33 +235,34 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                 score_max=1.0,
                 curve_scores=curve_scores,
                 curve_probabilities=curve_probabilities,
+                mean=[*direction, *[0.0] * (len(EMBEDDING_BANDS) - 2)],
+                # With the area's mean at 0 and its covariance I, a class's signature
+                # is its mean scaled to unit length. The API doesn't read the score
+                # scale.
+                signature=[
+                    *(np.array(object=direction) / np.linalg.norm(x=direction)),
+                    *[0.0] * (len(EMBEDDING_BANDS) - 2),
+                ],
+                score_scale=1.0,
             )
             # The probability of W rises from 0 to 1 between the scores -1 and 1, and
-            # that of R stays at 0.5. Both classes score from -1 to 1 in the area.
-            for code, pixels, threshold, curve_scores, curve_probabilities in [
-                ("W", 1, 0.0, [-1.0, 1.0], [0.0, 1.0]),
-                ("R", 2, 0.5, [0.0], [0.5]),
+            # that of R stays at 0.5. Both classes score from -1 to 1 in the area. W's
+            # mean points west and R's north-east.
+            for code, pixels, threshold, curve_scores, curve_probabilities, direction in [
+                ("W", 1, 0.0, [-1.0, 1.0], [0.0, 1.0], [-1.0, 0.0]),
+                ("R", 2, 0.5, [0.0], [0.5], [1.0, 1.0]),
             ]
         ],
     )
     (release_dir / RELEASE_LABELS_FILE).write_text(
         data=labels.model_dump_json(), encoding="utf-8"
     )
-    # The class means of W (pointing west) and R (pointing north-east) in class ID order
-    class_means: np.ndarray = np.zeros(shape=(2, len(EMBEDDING_BANDS)))
-    class_means[:, :2] = [[-1, 0], [1, 1]]
-    (release_dir / CLASS_MEANS_BIN_FILE).write_bytes(
-        data=class_means.astype(dtype=CLASS_MEANS_DTYPE).tobytes()
-    )
-    # The area's three pixels as labelled pixels, and their class IDs (pixels × 1)
+    # The area's three pixels as labelled pixels with their class IDs in the one label
+    # set
     (release_dir / LABELLED_PIXELS_FILE).write_bytes(
         data=np.array(
-            object=[(0, 12), (3, 12), (4, 12)], dtype=LABELLED_PIXELS_DTYPE
-        ).tobytes()
-    )
-    (release_dir / LABELLED_PIXEL_CLASSES_FILE).write_bytes(
-        data=np.array(
-            object=[[1], [1], [0]], dtype=LABELLED_PIXEL_CLASSES_DTYPE
+            object=[(0, 12, [1]), (3, 12, [1]), (4, 12, [0])],
+            dtype=get_labelled_pixels_dtype(label_set_count=1),
         ).tobytes()
     )
 
@@ -335,8 +331,6 @@ def test_the_site_may_send_searches_with_the_body_hash_and_read_their_headers(
         SELECTION_ALPHA_HEADER,
         SLIDER_MARKS_HEADER,
         QUERY_HEADER,
-        CLASS_SCALE_HEADER,
-        CLASS_SIGNATURE_HEADER,
         CLOUD_EXPLAINED_VARIANCE_HEADER,
         CLOUD_CENTRE_HEADER,
         CLOUD_SIMILARITY_UNIT_HEADER,
@@ -966,55 +960,3 @@ def test_pixel_info_gives_no_signature_for_a_pixel_near_the_area_mean(
 
     assert response.json()["signature"] is None
     assert len(response.json()["classes"]) == 2
-
-
-def test_class_scores_rank_the_codes_by_the_class_signature_with_its_score_scale(
-    client: TestClient,
-) -> None:
-    """A class sends its signature, its scaled scores and the score scale."""
-    response: Response = client.get(
-        url="/areas/test/classes/test-set:R", params={"release": "v1"}
-    )
-
-    # R's signature points north-east, so its scores reach only 1/√2 of the bounds and
-    # the search stretches them by √2
-    scores: np.ndarray = np.frombuffer(buffer=response.content, dtype=SCORE_DTYPE)
-    np.testing.assert_allclose(
-        actual=decode_scores(encoded_scores=scores[:3].tobytes(), score_bound=1.0),
-        desired=[1.0, 1.0, -1.0],
-        atol=1e-4,
-    )
-    np.testing.assert_allclose(
-        actual=decode_scores(encoded_scores=scores[3:].tobytes(), score_bound=0.1),
-        desired=[0.1, 0.1],
-        atol=1e-5,
-    )
-    assert float(response.headers[CLASS_SCALE_HEADER]) == pytest.approx(
-        expected=np.sqrt(2)
-    )
-    # The covariance I keeps R's signature along its mean, north-east
-    np.testing.assert_allclose(
-        actual=np.array(
-            object=response.headers[CLASS_SIGNATURE_HEADER].split(","), dtype=float
-        ),
-        desired=NORTH_EAST,
-        atol=1e-12,
-    )
-    assert response.headers["Cache-Control"] == IMMUTABLE_CACHE_CONTROL
-
-
-@pytest.mark.parametrize(
-    argnames=("url", "release"),
-    argvalues=[
-        ("/areas/other/classes/test-set:R", "v1"),
-        ("/areas/test/classes/test-set:R", "v0"),
-        ("/areas/test/classes/test-set:X", "v1"),
-    ],
-)
-def test_class_scores_refuse_unknown_areas_releases_and_classes(
-    client: TestClient, url: str, release: str
-) -> None:
-    """Class scores exist only for the pinned release's classes."""
-    response: Response = client.get(url=url, params={"release": release})
-
-    assert response.status_code == 404

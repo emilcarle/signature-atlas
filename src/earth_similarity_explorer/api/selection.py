@@ -22,7 +22,8 @@ Terms:
     class part: A class that a selection holds. It adds the class's mean and counts
         the class's pixels in the area.
 
-Terms of the release are defined in shared and those of the search in api.search.
+Terms of the release are defined in shared.release and those of the query in
+shared.search.
 """
 
 from collections import Counter
@@ -39,11 +40,7 @@ from rasterio.transform import from_origin
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
-from earth_similarity_explorer.api.tiles import (
-    decode_inverse_lengths,
-    read_code_tiles,
-    split_code_ids,
-)
+from earth_similarity_explorer.api.tiles import decode_inverse_lengths, read_code_tiles
 from earth_similarity_explorer.settings import (
     EMBEDDING_BANDS,
     NO_CODE_ID,
@@ -55,7 +52,7 @@ from earth_similarity_explorer.settings import (
     SELECTION_MAX_TILES,
     SELECTION_MAX_VERTICES,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata, split_code_ids
 
 
 # SELECTION MODELS

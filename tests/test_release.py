@@ -36,10 +36,12 @@ from earth_similarity_explorer.settings import (
     CODEBOOK_BIN_FILE,
     CODEBOOK_DTYPE,
     CODES_NODATA,
+    EMBEDDING_BANDS,
+    NO_CLASS,
     NO_CODE_ID,
     RELEASE_METADATA_FILE,
 )
-from earth_similarity_explorer.shared import ReleaseLabels
+from earth_similarity_explorer.shared.release import ReleaseLabels
 
 
 # HELPER FUNCTIONS
@@ -149,6 +151,10 @@ def test_class_keys_join_label_set_and_code_in_class_table_order() -> None:
             "score_max": [0.5, 0.6],
             "curve_scores": [np.array([0.0, 0.2]), np.array([-0.1, 0.1])],
             "curve_probabilities": [np.array([0.0, 1.0]), np.array([0.2, 0.9])],
+            "score_scale": [1.5, 2.0],
+            "signature": [np.full(shape=64, fill_value=0.125)] * 2,
+            # A mean of 1 in every band for the first class and of 2 for the second
+            **{band: [1.0, 2.0] for band in EMBEDDING_BANDS},
         }
     )
 
@@ -234,15 +240,17 @@ def test_inverse_length_bytes_span_the_release_range() -> None:
     np.testing.assert_array_equal(actual=inverse_length_bytes, desired=[[0, 170, 0]])
 
 
-def test_labelled_pixels_hold_their_packed_id_and_inverse_length_byte() -> None:
-    """A labelled pixel holds its packed ID and inverse length byte as a tile does."""
+def test_labelled_pixels_hold_their_codes_as_a_tile_does_and_their_classes() -> None:
+    """A labelled pixel's record holds its codes as a tile does and then its classes."""
     # Two labelled pixels with the code pairs (1, 0) and (0, 1), whose inverse lengths
-    # are 1.1 and 1.0
+    # are 1.1 and 1.0, in two label sets. The second pixel has no class in the second.
     inverse_lengths: np.ndarray = np.array(object=[[0.9, 1.0], [1.1, 1.2]])
     codes: np.ndarray = np.array(object=[[1, 0], [0, 1]], dtype=np.uint16)
+    class_ids: np.ndarray = np.array(object=[[3, 0], [5, NO_CLASS]])
 
     labelled_pixels: np.ndarray = encode_labelled_pixels(
         codes=codes,
+        class_ids=class_ids,
         stage2_bits=1,
         inverse_lengths=inverse_lengths,
         inverse_length_min=0.9,
@@ -254,6 +262,9 @@ def test_labelled_pixels_hold_their_packed_id_and_inverse_length_byte() -> None:
     np.testing.assert_array_equal(actual=labelled_pixels["packed_id"], desired=[2, 1])
     np.testing.assert_array_equal(
         actual=labelled_pixels["inverse_length_byte"], desired=[170, 85]
+    )
+    np.testing.assert_array_equal(
+        actual=labelled_pixels["class_ids"], desired=class_ids
     )
 
 

@@ -307,7 +307,7 @@ export const ABOUT = {
   quantizationStats: [
     ["65,791", "vectors approximate 175 M pixels"],
     ["−99.4 %", "in memory, 11.2 GB → 66 MB"],
-    ["−88.9 %", "in storage, 6.23 GB → 692 MB"],
+    ["−88.7 %", "in storage, 6.23 GB → 703 MB"],
   ],
   evaluationHeading: "Signatures and evaluation",
   evaluationSteps: [

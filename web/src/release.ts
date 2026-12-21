@@ -1,4 +1,10 @@
-import { PINNED_RELEASES, RELEASE_URL } from "./settings";
+import { readScores, type Scores } from "./api";
+import {
+  AREA_CLOUD_FILE,
+  CLASS_SCORES_DIR,
+  PINNED_RELEASES,
+  RELEASE_URL,
+} from "./settings";
 import { answered, noRelease } from "./text";
 
 export type ReleaseMetadata = {
@@ -21,6 +27,7 @@ export type ReleaseMetadata = {
   ground_signature_alpha: number;
   code_pixel_counts_level: number;
   size_bytes: number;
+  cloud_centre: [number, number, number];
 };
 
 export type LabelSet = {
@@ -43,6 +50,8 @@ export type LabelClass = {
   threshold: number;
   curve_scores: number[];
   curve_probabilities: number[];
+  signature: number[];
+  score_scale: number;
 };
 
 export type ReleaseLabels = {
@@ -61,12 +70,36 @@ export function getReleaseUrl(area: string): string {
   );
 }
 
-async function fetchReleaseJson<T>(area: string, file: string): Promise<T> {
+/** Fetch one file of an area's pinned release. */
+async function fetchReleaseFile(area: string, file: string): Promise<Response> {
   const response = await fetch(`${getReleaseUrl(area)}/${file}`);
   if (!response.ok) {
     throw new Error(answered(file, response.status));
   }
-  return response.json();
+  return response;
+}
+
+async function fetchReleaseJson<T>(area: string, file: string): Promise<T> {
+  return (await fetchReleaseFile(area, file)).json();
+}
+
+/** Fetch the score levels of a class's own search, named by the class's ID. */
+export async function fetchClassScores(
+  area: string,
+  classId: number,
+  metadata: ReleaseMetadata,
+): Promise<Scores> {
+  const response = await fetchReleaseFile(
+    area,
+    `${CLASS_SCORES_DIR}/${classId}.bin`,
+  );
+  return readScores(await response.arrayBuffer(), metadata);
+}
+
+/** Fetch every code's position in the cloud of the whole area (x, y and z per code). */
+export async function fetchAreaCloud(area: string): Promise<Float32Array> {
+  const response = await fetchReleaseFile(area, AREA_CLOUD_FILE);
+  return new Float32Array(await response.arrayBuffer());
 }
 
 export function fetchReleaseMetadata(area: string): Promise<ReleaseMetadata> {

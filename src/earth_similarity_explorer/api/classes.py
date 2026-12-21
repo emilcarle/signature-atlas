@@ -15,14 +15,14 @@ Terms:
     most probable class: The class with the highest class probability for a pixel
         among the classes to choose from.
 
-Terms of the release are defined in shared, those of the classes in
-pipeline.stages.labels and those of the cloud in api.cloud.
+Terms of the release are defined in shared.release, those of the classes in
+pipeline.stages.labels and those of the cloud in shared.cloud.
 """
 
 import numpy as np
 
-from earth_similarity_explorer.api.cloud import CodePairs
-from earth_similarity_explorer.shared import ReleaseClass
+from earth_similarity_explorer.shared.cloud import CodePairs
+from earth_similarity_explorer.shared.release import ReleaseClass
 
 
 def get_class_probabilities(

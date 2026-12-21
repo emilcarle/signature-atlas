@@ -19,8 +19,6 @@ export const SELECTION_LEVEL_HEADER = sharedSettings.SELECTION_LEVEL_HEADER;
 export const SELECTION_PARTS_HEADER = sharedSettings.SELECTION_PARTS_HEADER;
 export const SLIDER_MARKS_HEADER = sharedSettings.SLIDER_MARKS_HEADER;
 export const QUERY_HEADER = sharedSettings.QUERY_HEADER;
-export const CLASS_SCALE_HEADER = sharedSettings.CLASS_SCALE_HEADER;
-export const CLASS_SIGNATURE_HEADER = sharedSettings.CLASS_SIGNATURE_HEADER;
 export const CLOUD_EXPLAINED_VARIANCE_HEADER =
   sharedSettings.CLOUD_EXPLAINED_VARIANCE_HEADER;
 export const CLOUD_CENTRE_HEADER = sharedSettings.CLOUD_CENTRE_HEADER;
@@ -29,6 +27,8 @@ export const CLOUD_SIMILARITY_UNIT_HEADER =
 export const BODY_HASH_HEADER = sharedSettings.BODY_HASH_HEADER;
 export const PINNED_RELEASES: Record<string, string> =
   sharedSettings.PINNED_RELEASES;
+export const CLASS_SCORES_DIR = sharedSettings.CLASS_SCORES_DIR;
+export const AREA_CLOUD_FILE = sharedSettings.AREA_CLOUD_FILE;
 
 export const MAX_TILE_PIXEL_WIDTH_PX = 0.5;
 export const MAX_TILE_PIXELS_PER_AXIS = 4;
@@ -189,7 +189,6 @@ export const CLASS_COLORS: Rgb[] = [
 export const MAX_SHOWN_CLASSES = CLASS_COLORS.length;
 export const NO_CLASS = 255;
 export const CLASS_CURVE_STEPS = 256;
-export const CLASS_LOADS_AT_ONCE = 3;
 export const CLASS_OPACITY = 0.75;
 export const HIGHLIGHT_OPACITY = 0.5;
 export const SELECTION_COLOR: Rgb = [255, 255, 255];

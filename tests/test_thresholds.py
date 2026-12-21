@@ -21,7 +21,7 @@ from earth_similarity_explorer.settings import (
     NO_CLASS,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # HELPER FUNCTIONS
@@ -59,6 +59,7 @@ def build_metadata(tiles: list[list[tuple[int, int]]]) -> ReleaseMetadata:
         ground_signature_alpha=3.0,
         code_pixel_counts_level=0,
         size_bytes=1,
+        cloud_centre=[0.0, 0.0, 0.0],
     )
 
 

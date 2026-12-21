@@ -1,4 +1,6 @@
 {
+  "CLASS_SCORES_DIR": "class_scores",
+  "AREA_CLOUD_FILE": "area_cloud.bin",
   "CODE_ID_BITS": 24,
   "SCORE_LEVEL_MAX": 65535,
   "SELECTION_MAX_POLYGONS": 10,
@@ -15,10 +17,8 @@
   "CLOUD_CENTRE_HEADER": "Cloud-Centre",
   "CLOUD_SIMILARITY_UNIT_HEADER": "Cloud-Similarity-Unit",
   "QUERY_HEADER": "Query",
-  "CLASS_SCALE_HEADER": "Class-Scale",
-  "CLASS_SIGNATURE_HEADER": "Class-Signature",
   "BODY_HASH_HEADER": "x-amz-content-sha256",
   "PINNED_RELEASES": {
-    "upper-bavaria": "v2024.4"
+    "upper-bavaria": "v2024.5"
   }
 }

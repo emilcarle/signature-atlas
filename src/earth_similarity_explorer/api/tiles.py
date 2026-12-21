@@ -4,7 +4,7 @@ A code tile is read as one PNG and decoded into each pixel's packed ID and inver
 length byte. The packed ID gives the pixel's two codes and the byte gives its inverse
 length.
 
-Terms of the release are defined in shared.
+Terms of the release are defined in shared.release.
 """
 
 from collections.abc import Sequence
@@ -21,7 +21,7 @@ from earth_similarity_explorer.settings import (
     INVERSE_LENGTH_BYTE_MAX,
     TILE_READ_WORKERS,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 def read_code_tile(
@@ -116,21 +116,3 @@ def decode_inverse_lengths(
     return metadata.inverse_length_min + byte_shares * (
         metadata.inverse_length_max - metadata.inverse_length_min
     )
-
-
-def split_code_ids(
-    packed_ids: np.ndarray, stage2_bits: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Split each packed ID into its stage-1 code and its stage-2 code.
-
-    Args:
-        packed_ids: Packed ID of each pixel (uint32 array of any shape).
-        stage2_bits: Number of lowest bits that hold the stage-2 code.
-
-    Returns:
-        stage1_codes: Stage-1 code of each pixel (uint32 array, same shape as
-            packed_ids).
-        stage2_codes: Stage-2 code of each pixel (uint32 array, same shape as
-            packed_ids).
-    """
-    return packed_ids >> stage2_bits, packed_ids & (2**stage2_bits - 1)

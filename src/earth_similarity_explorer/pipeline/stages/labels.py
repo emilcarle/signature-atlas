@@ -15,7 +15,7 @@ Terms:
 
 Terms of the label sets are defined in pipeline.label_sets, those of the scoring in
 pipeline.scoring, those of the pixels in pipeline.embeddings, those of the codebook in
-pipeline.codebook and those of the signature in shared.
+pipeline.codebook and those of the signature in shared.release.
 
 Run from the project root with
     uv run python -m earth_similarity_explorer.pipeline.stages.labels <area id>
@@ -63,7 +63,7 @@ from earth_similarity_explorer.settings import (
     STAGE1_CODES_FILE,
     STAGE2_CODES_FILE,
 )
-from earth_similarity_explorer.shared import get_signature, get_signature_matrix
+from earth_similarity_explorer.shared.release import get_signature, get_signature_matrix
 
 
 # CLASS SUMS
