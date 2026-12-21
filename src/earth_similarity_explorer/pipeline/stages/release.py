@@ -6,9 +6,9 @@ release. It writes the codebook, the area statistics, the code pixel counts, the
 means and the labelled pixels as binary files, the code tiles of every pyramid level as
 PNGs, and the labels and the release metadata as JSON.
 
-Terms of the release are defined in shared, those of the codebook in pipeline.codebook,
-those of the code grid in pipeline.stages.assignment, those of the label sets in
-pipeline.label_sets and those of the classes in pipeline.stages.labels.
+Terms of the release are defined in shared.release, those of the codebook in
+pipeline.codebook, those of the code grid in pipeline.stages.assignment, those of the
+label sets in pipeline.label_sets and those of the classes in pipeline.stages.labels.
 
 Run from the project root with
     uv run python -m earth_similarity_explorer.pipeline.stages.release <area id>
@@ -67,7 +67,7 @@ from earth_similarity_explorer.settings import (
     STAGE1_CODES_FILE,
     STAGE2_CODES_FILE,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.release import (
     ReleaseClass,
     ReleaseLabels,
     ReleaseLabelSet,

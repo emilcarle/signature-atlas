@@ -153,7 +153,7 @@ stages:
         - src/earth_similarity_explorer/pipeline/label_sets.py
         - src/earth_similarity_explorer/pipeline/embeddings.py
         - src/earth_similarity_explorer/pipeline/scoring.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's label sets and its overrides of the parameters
@@ -189,7 +189,7 @@ stages:
         - src/earth_similarity_explorer/pipeline/embeddings.py
         - src/earth_similarity_explorer/pipeline/label_sets.py
         - src/earth_similarity_explorer/pipeline/scoring.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's overrides of the parameters and its label sets, whose maps give
@@ -242,7 +242,7 @@ stages:
       deps:
         - src/earth_similarity_explorer/pipeline/stages/release.py
         - src/earth_similarity_explorer/pipeline/label_sets.py
-        - src/earth_similarity_explorer/shared.py
+        - src/earth_similarity_explorer/shared/release.py
         - src/earth_similarity_explorer/pipeline/config.py
         - src/earth_similarity_explorer/pipeline/params.py
         # For the area's label sets, whose YAML files describe each source

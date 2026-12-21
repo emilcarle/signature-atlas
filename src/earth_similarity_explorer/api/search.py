@@ -1,22 +1,15 @@
-"""Similarity search over an area's codebook.
+"""The mean and the alpha of a selection, and the decoding of score levels.
 
-A search scores every stage-1 mean and every stage-2 code against a query. A pixel's
-similarity to the query is the sum of its two codes' scores times its inverse length.
+A search ranks the area's pixels by the signature of its selection. The selection's
+mean and alpha give that signature. The API decodes score levels the way the web page
+does, so a threshold highlights the same pixels in both.
 
 Terms:
-    query: Vector that the pixels are compared with. A search's query is the signature
-        of its selection.
     ground share: Sum of the part weights of a selection's ground parts.
-    score: Inner product of a stage-1 mean or a stage-2 code with the unit-length
-        query, times the search's score scale.
-    score scale: Factor that stretches all scores of a search until the stage closer to
-        its score bound reaches the bound. The factor keeps the order of the pixels and
-        uses the whole range of the score levels.
-    score level: A score stored as a 16-bit integer. Minus the stage's score bound
-        becomes 0 and plus the score bound becomes SCORE_LEVEL_MAX.
 
-Terms of the codebook are defined in pipeline.codebook, those of the release and the
-signature in shared and those of the selection in api.selection.
+Terms of the codebook are defined in pipeline.codebook, those of the query and the
+scores in shared.search, those of the release and the signature in shared.release and
+those of the selection in api.selection.
 """
 
 import numpy as np
@@ -70,71 +63,6 @@ def get_selection_alpha(
     # Weigh the two alphas by the ground share on a log scale (a weighted geometric
     # mean)
     return class_alpha ** (1 - ground_share) * ground_alpha**ground_share
-
-
-def score_codes(
-    stage1_means: np.ndarray, stage2_codes: np.ndarray, query_vector: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Score every stage-1 mean and every stage-2 code against a query.
-
-    Args:
-        stage1_means: Stage-1 means (float32 array, K1 × 64).
-        stage2_codes: Stage-2 codes (float32 array, K2 × 64).
-        query_vector: Query of any length (float array, 64).
-
-    Returns:
-        stage1_scores: Score of each stage-1 mean (float array, K1).
-        stage2_scores: Score of each stage-2 code (float array, K2).
-    """
-    # Scale the query to unit length (64)
-    query_vector = query_vector / np.linalg.norm(x=query_vector)
-    # Calculate the dot product of every code with the query (K1 and K2 scores)
-    return stage1_means @ query_vector, stage2_codes @ query_vector
-
-
-def get_score_scale(
-    stage1_scores: np.ndarray,
-    stage2_scores: np.ndarray,
-    stage1_score_bound: float,
-    stage2_score_bound: float,
-) -> float:
-    """Get the score scale of a search from its unscaled scores.
-
-    Args:
-        stage1_scores: Unscaled score of each stage-1 mean (float array, K1).
-        stage2_scores: Unscaled score of each stage-2 code (float array, K2).
-        stage1_score_bound: Score bound of the stage-1 codes.
-        stage2_score_bound: Score bound of the stage-2 codes.
-
-    Returns:
-        The score scale (at least 1).
-    """
-    # Calculate for each stage how far its largest score could stretch to the bound and
-    # keep the smaller stretch, so neither stage passes its bound
-    return min(
-        stage1_score_bound / float(np.abs(stage1_scores).max()),
-        stage2_score_bound / float(np.abs(stage2_scores).max()),
-    )
-
-
-def encode_scores(scores: np.ndarray, score_bound: float) -> bytes:
-    """Clip one stage's scores to its score bound and encode them as score levels.
-
-    Args:
-        scores: Score of each code of the stage (float array, codes).
-        score_bound: Score bound of the stage.
-
-    Returns:
-        Score level of each code (bytes, one little-endian uint16 per code).
-    """
-    # Clip scores that float rounding pushed past the bound, which would wrap around
-    # to 0
-    clipped: np.ndarray = np.clip(a=scores, a_min=-score_bound, a_max=score_bound)
-    # Map −bound…bound to 0…SCORE_LEVEL_MAX, so a score of 0 becomes the middle level
-    levels: np.ndarray = np.round(
-        a=(clipped + score_bound) / (2 * score_bound) * SCORE_LEVEL_MAX
-    )
-    return levels.astype(dtype=SCORE_DTYPE).tobytes()
 
 
 def decode_scores(encoded_scores: bytes, score_bound: float) -> np.ndarray:

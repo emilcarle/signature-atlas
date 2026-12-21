@@ -35,7 +35,7 @@ Terms of the codebook are defined in pipeline.codebook, those of the scoring in
 pipeline.scoring, those of the pixels in pipeline.embeddings, those of the label sets in
 pipeline.label_sets, those of the sampling
 in pipeline.stages.sampling, those of the sweep in pipeline.stages.training, those of
-the code raster and the signature in shared and those of the classes in
+the code raster and the signature in shared.release and those of the classes in
 pipeline.stages.labels.
 
 Run from the project root with
@@ -102,7 +102,7 @@ from earth_similarity_explorer.settings import (
     SAMPLES_DIR,
     TRAINING_DIR,
 )
-from earth_similarity_explorer.shared import get_signature, get_signature_matrix
+from earth_similarity_explorer.shared.release import get_signature, get_signature_matrix
 
 
 # CODE RASTER

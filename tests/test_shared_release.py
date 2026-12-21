@@ -1,10 +1,10 @@
-"""Tests of the signature (earth_similarity_explorer.shared)."""
+"""Tests of the signature (earth_similarity_explorer.shared.release)."""
 
 import numpy as np
 import pytest
 
 from earth_similarity_explorer.settings import EMBEDDING_BANDS
-from earth_similarity_explorer.shared import get_signature, get_signature_matrix
+from earth_similarity_explorer.shared.release import get_signature, get_signature_matrix
 
 
 # HELPER FUNCTIONS

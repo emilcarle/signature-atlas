@@ -61,7 +61,7 @@ from earth_similarity_explorer.settings import (
     STAGE1_CODES_FILE,
     STAGE2_CODES_FILE,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseMetadata,
     get_signature,

@@ -22,7 +22,8 @@ Terms:
     class part: A class that a selection holds. It adds the class's mean and counts
         the class's pixels in the area.
 
-Terms of the release are defined in shared and those of the search in api.search.
+Terms of the release are defined in shared.release and those of the query in
+shared.search.
 """
 
 from collections import Counter
@@ -55,7 +56,7 @@ from earth_similarity_explorer.settings import (
     SELECTION_MAX_TILES,
     SELECTION_MAX_VERTICES,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # SELECTION MODELS

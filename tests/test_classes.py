@@ -3,9 +3,9 @@
 import numpy as np
 
 from earth_similarity_explorer.api.classes import find_most_probable_classes
-from earth_similarity_explorer.api.cloud import CodePairs
 from earth_similarity_explorer.settings import EMBEDDING_BANDS
-from earth_similarity_explorer.shared import ReleaseClass
+from earth_similarity_explorer.shared.cloud import CodePairs
+from earth_similarity_explorer.shared.release import ReleaseClass
 
 
 # HELPER FUNCTIONS

@@ -39,7 +39,7 @@ from earth_similarity_explorer.settings import (
     NO_CODE_ID,
     RELEASE_METADATA_FILE,
 )
-from earth_similarity_explorer.shared import ReleaseLabels
+from earth_similarity_explorer.shared.release import ReleaseLabels
 
 
 # HELPER FUNCTIONS

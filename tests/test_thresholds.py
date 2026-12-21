@@ -21,7 +21,7 @@ from earth_similarity_explorer.settings import (
     NO_CLASS,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # HELPER FUNCTIONS

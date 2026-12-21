@@ -59,7 +59,7 @@ from earth_similarity_explorer.settings import (
     SLIDER_MARKS_HEADER,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.release import (
     ReleaseClass,
     ReleaseLabels,
     ReleaseLabelSet,

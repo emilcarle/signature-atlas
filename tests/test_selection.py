@@ -28,7 +28,7 @@ from earth_similarity_explorer.settings import (
     SELECTION_MAX_POLYGONS,
     SELECTION_MAX_VERTICES,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # HELPER FUNCTIONS

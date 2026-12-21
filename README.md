@@ -276,7 +276,7 @@ The median F1 is **0.19–0.32** for a polygon and **0.15–0.28** for a single 
 
 ```text
 src/earth_similarity_explorer/
-  settings.py, shared_settings.json, shared.py   constants, settings, what pipeline and API share
+  settings.py, shared_settings.json, shared/   constants, settings, what pipeline and API share
   pipeline/          libraries of the pipeline (config, embeddings, k-means, codebook, labels, scoring)
   pipeline/stages/   one module per DVC stage
   api/               the search API (FastAPI) and the point cloud

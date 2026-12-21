@@ -8,10 +8,11 @@ answers a request for a class with the score of every code in the class's
 own search, and a request for the information on a pixel with the pixel's most probable
 classes and its signature.
 
-Terms of the release are defined in shared, those of the search in api.search, those
-of the slider and the class marks in api.thresholds, those of the selection in
-api.selection, those of the cloud in api.cloud and those of the class probabilities in
-api.classes.
+Terms of the release are defined in shared.release, those of the query and the scores
+in shared.search, those of the ground share in api.search, those of the slider and the
+class marks in api.thresholds, those of the selection in api.selection, those of the
+cloud in shared.cloud, those of the cloud classes in api.cloud and those of the class
+probabilities in api.classes.
 
 Run from the project root with
     uv run uvicorn earth_similarity_explorer.api.app:app
@@ -38,24 +39,11 @@ from earth_similarity_explorer.api.classes import (
     get_class_probabilities,
     get_class_similarities,
 )
-from earth_similarity_explorer.api.cloud import (
-    PCA,
-    CloudPositions,
-    CodePairs,
-    count_code_pairs,
-    draw_pixel_sample,
-    fit_pca,
-    get_class_positions,
-    get_cloud_axes,
-    get_cloud_positions,
-)
+from earth_similarity_explorer.api.cloud import get_class_positions
 from earth_similarity_explorer.api.search import (
     decode_scores,
-    encode_scores,
-    get_score_scale,
     get_selection_alpha,
     get_selection_mean,
-    score_codes,
 )
 from earth_similarity_explorer.api.selection import (
     HighlightQuery,
@@ -108,11 +96,25 @@ from earth_similarity_explorer.settings import (
     SLIDER_MARKS_HEADER,
     ApiSettings,
 )
-from earth_similarity_explorer.shared import (
+from earth_similarity_explorer.shared.cloud import (
+    PCA,
+    CloudPositions,
+    CodePairs,
+    count_code_pairs,
+    draw_pixel_sample,
+    fit_pca,
+    get_cloud_axes,
+    get_cloud_positions,
+)
+from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseMetadata,
     get_signature,
     get_signature_matrix,
+)
+from earth_similarity_explorer.shared.search import (
+    encode_code_scores,
+    get_search_scale,
 )
 
 
@@ -615,72 +617,6 @@ def get_selection_signature(
     )
 
 
-def get_search_scale(loaded: LoadedArea, query_vector: np.ndarray) -> float:
-    """Get the score scale of the search for a query.
-
-    Args:
-        loaded: The area to search (LoadedArea).
-        query_vector: Query of any length (float array, 64).
-
-    Returns:
-        The score scale.
-    """
-    stage1_scores, stage2_scores = score_codes(
-        stage1_means=loaded.stage1_means,
-        stage2_codes=loaded.stage2_codes,
-        query_vector=query_vector,
-    )
-    return get_score_scale(
-        stage1_scores=stage1_scores,
-        stage2_scores=stage2_scores,
-        stage1_score_bound=loaded.metadata.stage1_score_bound,
-        stage2_score_bound=loaded.metadata.stage2_score_bound,
-    )
-
-
-def encode_code_scores(
-    loaded: LoadedArea, query_vector: np.ndarray
-) -> tuple[bytes, bytes]:
-    """Score every code against a query and encode the scores as the page receives them.
-
-    The scores carry the search's score scale.
-
-    Args:
-        loaded: The area to search (LoadedArea).
-        query_vector: Query of any length (float array, 64).
-
-    Returns:
-        encoded_stage1_scores: Score level of each stage-1 code (bytes, one
-            little-endian uint16 per code).
-        encoded_stage2_scores: Score level of each stage-2 code (bytes, one
-            little-endian uint16 per code).
-    """
-    # Score every code against the query
-    stage1_scores, stage2_scores = score_codes(
-        stage1_means=loaded.stage1_means,
-        stage2_codes=loaded.stage2_codes,
-        query_vector=query_vector,
-    )
-    # Stretch both stages' scores by the same factor, so the order of the pixels stays
-    scale: float = get_score_scale(
-        stage1_scores=stage1_scores,
-        stage2_scores=stage2_scores,
-        stage1_score_bound=loaded.metadata.stage1_score_bound,
-        stage2_score_bound=loaded.metadata.stage2_score_bound,
-    )
-    # Encode each stage on its own bound
-    return (
-        encode_scores(
-            scores=stage1_scores * scale,
-            score_bound=loaded.metadata.stage1_score_bound,
-        ),
-        encode_scores(
-            scores=stage2_scores * scale,
-            score_bound=loaded.metadata.stage2_score_bound,
-        ),
-    )
-
-
 def get_page_similarities(
     loaded: LoadedArea,
     combinations: PixelCounts,
@@ -778,7 +714,11 @@ def is_highlighted(
         combinations).
     """
     encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=np.array(object=highlight.query)
+        stage1_means=loaded.stage1_means,
+        stage2_codes=loaded.stage2_codes,
+        stage1_score_bound=loaded.metadata.stage1_score_bound,
+        stage2_score_bound=loaded.metadata.stage2_score_bound,
+        query_vector=np.array(object=highlight.query),
     )
     return (
         get_page_similarities(
@@ -817,7 +757,11 @@ def build_score_response(
         commas, each written so that it reads back as exactly the same number.
     """
     encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=query_vector
+        stage1_means=loaded.stage1_means,
+        stage2_codes=loaded.stage2_codes,
+        stage1_score_bound=loaded.metadata.stage1_score_bound,
+        stage2_score_bound=loaded.metadata.stage2_score_bound,
+        query_vector=query_vector,
     )
     # Step the slider through the similarities that the page decodes, so each threshold
     # highlights on the page the share it was found for
@@ -1007,7 +951,13 @@ def build_cloud_response(
     # score stretched by the search's score scale.
     if query_vector is not None:
         headers[CLOUD_SIMILARITY_UNIT_HEADER] = str(
-            get_search_scale(loaded=loaded, query_vector=query_vector)
+            get_search_scale(
+                stage1_means=loaded.stage1_means,
+                stage2_codes=loaded.stage2_codes,
+                stage1_score_bound=loaded.metadata.stage1_score_bound,
+                stage2_score_bound=loaded.metadata.stage2_score_bound,
+                query_vector=query_vector,
+            )
             * cloud_positions.radius
         )
     # Append the cloud classes to the positions, since a header limits how many classes
@@ -1245,14 +1195,24 @@ def class_scores(area: str, key: str, release: str) -> Response:
     # Score every code against the class's signature
     signature: np.ndarray = loaded.class_signatures[class_id]
     encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        loaded=loaded, query_vector=signature
+        stage1_means=loaded.stage1_means,
+        stage2_codes=loaded.stage2_codes,
+        stage1_score_bound=loaded.metadata.stage1_score_bound,
+        stage2_score_bound=loaded.metadata.stage2_score_bound,
+        query_vector=signature,
     )
     return Response(
         content=encoded_stage1_scores + encoded_stage2_scores,
         media_type="application/octet-stream",
         headers={
             CLASS_SCALE_HEADER: str(
-                get_search_scale(loaded=loaded, query_vector=signature)
+                get_search_scale(
+                    stage1_means=loaded.stage1_means,
+                    stage2_codes=loaded.stage2_codes,
+                    stage1_score_bound=loaded.metadata.stage1_score_bound,
+                    stage2_score_bound=loaded.metadata.stage2_score_bound,
+                    query_vector=signature,
+                )
             ),
             CLASS_SIGNATURE_HEADER: ",".join(str(float(value)) for value in signature),
             "Cache-Control": IMMUTABLE_CACHE_CONTROL,

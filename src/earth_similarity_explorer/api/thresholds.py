@@ -22,8 +22,8 @@ Terms:
         labelled pixels at random would reach. Lighting the whole area already gives a
         large class a high F1 but a chance gain of 0.
 
-Terms of the release are defined in shared, those of the search in api.search and those
-of the classes in pipeline.stages.labels.
+Terms of the release are defined in shared.release, those of the query and the scores
+in shared.search and those of the classes in pipeline.stages.labels.
 """
 
 from dataclasses import dataclass
@@ -43,7 +43,7 @@ from earth_similarity_explorer.settings import (
     LABELLED_PIXELS_FILE,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared import ReleaseMetadata
+from earth_similarity_explorer.shared.release import ReleaseMetadata
 
 
 # SLIDER THRESHOLDS
