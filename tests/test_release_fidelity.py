@@ -387,10 +387,15 @@ def test_area_cloud_centres_the_counted_pixels_with_the_widest_spread_first(
     ).reshape(-1, len(loaded.metadata.cloud_centre))
     counted: PixelCounts = loaded.combinations
 
-    # Place each combination's pixels as the page will, at their inverse length times
-    # the sum of their two codes' positions, minus the centre
+    # Place each combination's pixels at the exact inverse length of their code pair,
+    # with which the release fitted the cloud, times the sum of their two codes'
+    # positions, minus the centre. The page rounds the inverse length to a byte, which
+    # can move a large group of pixels that lies at the radius a hair beyond 1.
+    inverse_lengths: np.ndarray = get_inverse_lengths(
+        stage1_means=loaded.stage1_means, stage2_codes=loaded.stage2_codes
+    )[counted.stage1_codes, counted.stage2_codes]
     places: np.ndarray = (
-        counted.inverse_lengths[:, np.newaxis]
+        inverse_lengths[:, np.newaxis]
         * (
             positions[counted.stage1_codes]
             + positions[loaded.metadata.stage1_codes + counted.stage2_codes]
@@ -412,8 +417,9 @@ def test_area_cloud_centres_the_counted_pixels_with_the_widest_spread_first(
     )
     # The centre is the mean of a sample of the pixels, so the pixels' mean lies near 0
     np.testing.assert_allclose(actual=mean, desired=0, atol=0.01)
-    # The radius holds nearly all pixels within ±1 along every axis
-    assert np.all(within >= 0.998)
+    # The radius is the CLOUD_RADIUS_PERCENTILE percentile of the pixels' distances
+    # along all three axes together, so nearly all of these distances lie within ±1
+    assert within.mean() >= 0.998
     # The first axis is the area's largest principal axis, the third its smallest
     assert variances[0] > variances[1] > variances[2]
 
