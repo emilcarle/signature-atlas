@@ -33,6 +33,7 @@ def build_class(
         score_max=1.0,
         curve_scores=curve_scores,
         curve_probabilities=curve_probabilities,
+        mean=[0.0] * len(EMBEDDING_BANDS),
     )
 
 

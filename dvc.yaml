@@ -263,7 +263,6 @@ stages:
         - src/earth_similarity_explorer/settings.py:
             - CODEBOOK_DTYPE
             - AREA_STATISTICS_DTYPE
-            - CLASS_MEANS_DTYPE
             - CODE_PIXEL_COUNTS_DTYPE
             - CODE_PIXEL_COUNTS_MAX_TILE_PIXELS
             - LABELLED_PIXELS_DTYPE

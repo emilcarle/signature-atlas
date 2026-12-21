@@ -64,7 +64,6 @@ CODEBOOK_BIN_FILE: str = "codebook.bin"
 AREA_STATISTICS_BIN_FILE: str = "area_statistics.bin"
 CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
-CLASS_MEANS_BIN_FILE: str = "class_means.bin"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
 CODE_TILES_DIR: str = "codes"
 
@@ -122,9 +121,6 @@ CODEBOOK_DTYPE: str = "<f4"
 # by row as little-endian float64, since the API inverts the covariance and only the API
 # reads the file
 AREA_STATISTICS_DTYPE: str = "<f8"
-# The release's class means file holds each class's mean approximation as 64 float32
-# values in little-endian byte order, one class after the other in class ID order
-CLASS_MEANS_DTYPE: str = "<f4"
 # The release's code pixel counts file holds one record of 9 bytes per combination of
 # packed ID and inverse length byte, with the number of the area's pixels that have it
 # (as a numpy dtype of named fields in lists, which DVC reads back unchanged)

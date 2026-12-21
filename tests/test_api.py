@@ -21,8 +21,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
     CLASS_SCALE_HEADER,
     CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
@@ -238,23 +236,19 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                 score_max=1.0,
                 curve_scores=curve_scores,
                 curve_probabilities=curve_probabilities,
+                mean=[*direction, *[0.0] * (len(EMBEDDING_BANDS) - 2)],
             )
             # The probability of W rises from 0 to 1 between the scores -1 and 1, and
-            # that of R stays at 0.5. Both classes score from -1 to 1 in the area.
-            for code, pixels, threshold, curve_scores, curve_probabilities in [
-                ("W", 1, 0.0, [-1.0, 1.0], [0.0, 1.0]),
-                ("R", 2, 0.5, [0.0], [0.5]),
+            # that of R stays at 0.5. Both classes score from -1 to 1 in the area. W's
+            # mean points west and R's north-east.
+            for code, pixels, threshold, curve_scores, curve_probabilities, direction in [
+                ("W", 1, 0.0, [-1.0, 1.0], [0.0, 1.0], [-1.0, 0.0]),
+                ("R", 2, 0.5, [0.0], [0.5], [1.0, 1.0]),
             ]
         ],
     )
     (release_dir / RELEASE_LABELS_FILE).write_text(
         data=labels.model_dump_json(), encoding="utf-8"
-    )
-    # The class means of W (pointing west) and R (pointing north-east) in class ID order
-    class_means: np.ndarray = np.zeros(shape=(2, len(EMBEDDING_BANDS)))
-    class_means[:, :2] = [[-1, 0], [1, 1]]
-    (release_dir / CLASS_MEANS_BIN_FILE).write_bytes(
-        data=class_means.astype(dtype=CLASS_MEANS_DTYPE).tobytes()
     )
     # The area's three pixels as labelled pixels with their class IDs in the one label
     # set

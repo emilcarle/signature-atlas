@@ -69,8 +69,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
     CLASS_SCALE_HEADER,
     CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
@@ -239,8 +237,8 @@ class LoadedArea:
 def load_area(release: ObjectStore) -> LoadedArea:
     """Load an area's release into memory.
 
-    The metadata, the labels, the codebook, the area statistics, the class means, the
-    code pixel counts and the labelled pixels come from their files. The area's
+    The metadata, the labels with the class means, the codebook, the area statistics,
+    the code pixel counts and the labelled pixels come from their files. The area's
     principal axes are computed from the area's covariance. The class signatures are
     computed from the class means with the class alpha.
 
@@ -252,11 +250,10 @@ def load_area(release: ObjectStore) -> LoadedArea:
 
     Raises:
         pydantic.ValidationError: The metadata file or the labels file misses a field or
-            holds an invalid or unknown field.
+            holds an invalid or unknown field, such as a class mean without 64 values.
         ValueError: The codebook file doesn't hold exactly K1 + K2 codes, the area
-            statistics file doesn't hold one mean and one covariance, the class means
-            file doesn't hold one mean per class, or a file of the code pixel counts or
-            the labelled pixels doesn't hold whole records.
+            statistics file doesn't hold one mean and one covariance, or a file of the
+            code pixel counts or the labelled pixels doesn't hold whole records.
     """
     # Read and check the metadata, which gives the number of codes in each stage
     metadata: ReleaseMetadata = ReleaseMetadata.model_validate_json(
@@ -286,20 +283,15 @@ def load_area(release: ObjectStore) -> LoadedArea:
     class_signature_matrix: np.ndarray = get_signature_matrix(
         covariance=area_statistics[1:], alpha=metadata.class_signature_alpha
     )
-    # Read and check the labels, which give the number of classes in the class means
-    # and the number of label sets of the labelled pixels' classes
+    # Read and check the labels, which give the classes with their means and the number
+    # of label sets of the labelled pixels' classes
     labels: ReleaseLabels = ReleaseLabels.model_validate_json(
         json_data=bytes(obstore.get(store=release, path=RELEASE_LABELS_FILE).bytes())
     )
-    # Read the class means as one class per row (classes × 64)
-    # The reshape fails if the file doesn't hold exactly one mean per class
-    class_means: np.ndarray = np.reshape(
-        np.frombuffer(
-            buffer=obstore.get(store=release, path=CLASS_MEANS_BIN_FILE).bytes(),
-            dtype=CLASS_MEANS_DTYPE,
-        ),
-        shape=(len(labels.classes), len(EMBEDDING_BANDS)),
-    ).astype(dtype=np.float64)
+    # Stack the class means as one class per row (classes × 64)
+    class_means: np.ndarray = np.array(
+        object=[release_class.mean for release_class in labels.classes]
+    )
     # Find the area's principal axes without reference axes, so each axis points along
     # its largest component
     global_axes, _ = get_cloud_axes(covariance=area_statistics[1:])

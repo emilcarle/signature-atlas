@@ -2,8 +2,8 @@
 
 A release holds the files that the search API and the web page serve for one area. These
 are the metadata and the labels as JSON files, the codebook, the area statistics, the
-code pixel counts, the class means and the labelled pixels as binary files and the code
-tiles as PNG files.
+code pixel counts and the labelled pixels as binary files and the code tiles as PNG
+files.
 
 Every search ranks the area's pixels by a signature. get_signature_matrix turns the
 area's covariance into the signature matrix once per area. get_signature then finds the
@@ -54,6 +54,7 @@ import numpy as np
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
@@ -61,6 +62,7 @@ from pydantic import (
 )
 
 from earth_similarity_explorer.settings import (
+    EMBEDDING_BANDS,
     LABELLED_PIXEL_CLASSES_DTYPE,
     LABELLED_PIXELS_DTYPE,
 )
@@ -167,6 +169,7 @@ class ReleaseClass(BaseModel):
             lowest first (list of float).
         curve_probabilities: Probability that a pixel belongs to the class at each of
             these scores (list of float).
+        mean: Mean of the class's unit approximations (list of 64 floats).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -181,12 +184,15 @@ class ReleaseClass(BaseModel):
     score_max: float
     curve_scores: list[float]
     curve_probabilities: list[float]
+    mean: list[float] = Field(
+        min_length=len(EMBEDDING_BANDS), max_length=len(EMBEDDING_BANDS)
+    )
 
 
 class ReleaseLabels(BaseModel):
     """The label sets and classes of an area's release as its labels file holds them.
 
-    The classes are in class ID order, which is also the order of the class means file.
+    The classes are in class ID order.
 
     Attributes:
         label_sets: The area's label sets in the order of the area config (list of

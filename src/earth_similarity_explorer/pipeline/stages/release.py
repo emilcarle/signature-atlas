@@ -2,9 +2,9 @@
 
 The stage turns the winning codebook, the code raster and the area statistics of the
 assignment stage and the classes and evaluation classes of the labels stage into a
-release. It writes the codebook, the area statistics, the code pixel counts, the class
-means and the labelled pixels as binary files, the code tiles of every pyramid level as
-PNGs, and the labels and the release metadata as JSON.
+release. It writes the codebook, the area statistics, the code pixel counts and the
+labelled pixels as binary files, the code tiles of every pyramid level as PNGs, and the
+labels and the release metadata as JSON.
 
 Terms of the release are defined in shared.release, those of the codebook in
 pipeline.codebook, those of the code grid in pipeline.stages.assignment, those of the
@@ -35,8 +35,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     AREA_STATISTICS_FILE,
-    CLASS_MEANS_BIN_FILE,
-    CLASS_MEANS_DTYPE,
     CLASSES_FILE,
     CODE_PIXEL_COUNTS_DTYPE,
     CODE_PIXEL_COUNTS_FILE,
@@ -201,7 +199,8 @@ def build_release_labels(
         classes: The class table of the labels stage, one row per class in class ID
             order. The columns used are label_set, code and name (str), pixels (int64),
             best_f1 and threshold (float64), and curve_scores and curve_probabilities
-            (arrays of float64), and score_min and score_max (float64).
+            (arrays of float64), score_min and score_max (float64), and the bands of the
+            class mean (float64, one column per band of EMBEDDING_BANDS).
         label_sets: The area's label sets in the order of the area config, keyed by
             their id (dict of str to LabelSet).
 
@@ -234,6 +233,7 @@ def build_release_labels(
                 score_max=row["score_max"],
                 curve_scores=row["curve_scores"].tolist(),
                 curve_probabilities=row["curve_probabilities"].tolist(),
+                mean=[row[band] for band in EMBEDDING_BANDS],
             )
             for row in classes.to_dict(orient="records")
         ],
@@ -654,9 +654,9 @@ def main() -> None:
     area's codebook folder, the winner's split from the area's metrics, the class table
     and the evaluation classes from the area's labels folder, the label sets that the
     area config names, and the signature's alphas from params.yaml. It writes the
-    codebook, the area statistics, the class means, the code tiles of every pyramid
-    level, the code pixel counts, the labels with each class's score range, the
-    labelled pixels and the release metadata to the area's release folder.
+    codebook, the area statistics, the code tiles of every pyramid level, the code
+    pixel counts, the labels with each class's score range and mean, the labelled
+    pixels and the release metadata to the area's release folder.
     """
     # Read the area config from the command line
     config, _ = load_area_from_command_line(
@@ -697,10 +697,9 @@ def main() -> None:
         path=out_dir / AREA_STATISTICS_BIN_FILE,
     )
 
-    # Write the class means in class ID order (classes × 64)
+    # Read the classes and their means in class ID order (classes × 64)
     classes: pd.DataFrame = pd.read_parquet(path=LABELS_DIR / config.id / CLASSES_FILE)
-    class_means: np.ndarray = classes[EMBEDDING_BANDS].to_numpy(dtype=CLASS_MEANS_DTYPE)
-    (out_dir / CLASS_MEANS_BIN_FILE).write_bytes(data=class_means.tobytes())
+    class_means: np.ndarray = classes[EMBEDDING_BANDS].to_numpy()
 
     # Calculate the inverse length of every code pair. Its smallest and largest value
     # set the range of the code tiles' alpha byte
@@ -739,9 +738,9 @@ def main() -> None:
     )
     (out_dir / CODE_PIXEL_COUNTS_FILE).write_bytes(data=code_pixel_counts.tobytes())
 
-    # Find each class's signature from the class means file, as the API finds it
+    # Find each class's signature from its mean, as the labels stage and the API find it
     class_signatures: np.ndarray = get_signature(
-        selection_mean=class_means.astype(dtype=np.float64),
+        selection_mean=class_means,
         area_mean=area_mean,
         signature_matrix=get_signature_matrix(
             covariance=covariance, alpha=params.signature.class_alpha
