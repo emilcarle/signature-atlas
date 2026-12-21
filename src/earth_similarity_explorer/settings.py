@@ -66,7 +66,6 @@ CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
 CLASS_MEANS_BIN_FILE: str = "class_means.bin"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
-LABELLED_PIXEL_CLASSES_FILE: str = "labelled_pixel_classes.bin"
 CODE_TILES_DIR: str = "codes"
 
 
@@ -133,16 +132,15 @@ CODE_PIXEL_COUNTS_DTYPE: DTypeLike = {
     "names": ["packed_id", "inverse_length_byte", "pixel_count"],
     "formats": ["<u4", "u1", "<u4"],
 }
-# The release's labelled pixels file holds one record of 5 bytes per labelled pixel,
-# with its packed ID and inverse length byte as a code tile holds them (as a numpy dtype
-# of named fields in lists, which DVC reads back unchanged)
+# The release's labelled pixels file holds one record per labelled pixel. A record
+# starts with the pixel's packed ID and inverse length byte as a code tile holds them
+# (as a numpy dtype of named fields in lists, which DVC reads back unchanged)
 LABELLED_PIXELS_DTYPE: DTypeLike = {
     "names": ["packed_id", "inverse_length_byte"],
     "formats": ["<u4", "u1"],
 }
-# The release's labelled pixel classes file holds each labelled pixel's class ID in
-# every label set as little-endian int16, one row per pixel in the order of the
-# labelled pixels file and one column per label set in the order of the labels file
+# A labelled pixel's record ends with its class ID in every label set as little-endian
+# int16, one per label set in the order of the labels file
 LABELLED_PIXEL_CLASSES_DTYPE: str = "<i2"
 # The release keeps this many evaluation pixels as labelled pixels, which place each
 # class on the slider as well as all evaluation pixels do

@@ -37,13 +37,13 @@ from earth_similarity_explorer.settings import (
     CLASS_MARK_MIN_GAIN,
     CODE_PIXEL_COUNTS_DTYPE,
     CODE_PIXEL_COUNTS_FILE,
-    LABELLED_PIXEL_CLASSES_DTYPE,
-    LABELLED_PIXEL_CLASSES_FILE,
-    LABELLED_PIXELS_DTYPE,
     LABELLED_PIXELS_FILE,
     SLIDER_STEPS,
 )
-from earth_similarity_explorer.shared.release import ReleaseMetadata
+from earth_similarity_explorer.shared.release import (
+    ReleaseMetadata,
+    get_labelled_pixels_dtype,
+)
 
 
 # SLIDER THRESHOLDS
@@ -221,25 +221,15 @@ def read_labelled_pixels(
         The labelled pixels with their classes (LabelledPixels).
 
     Raises:
-        ValueError: A file doesn't hold whole records, or the class file doesn't hold
-            one class ID per pixel and label set.
+        ValueError: The labelled pixels file doesn't hold whole records.
     """
     records: np.ndarray = np.frombuffer(
         buffer=obstore.get(store=release, path=LABELLED_PIXELS_FILE).bytes(),
-        dtype=LABELLED_PIXELS_DTYPE,
+        dtype=get_labelled_pixels_dtype(label_set_count=label_set_count),
     )
     # Split each packed ID into its two codes
     stage1_codes, stage2_codes = split_code_ids(
         packed_ids=records["packed_id"], stage2_bits=metadata.stage2_bits
-    )
-    # Read the class IDs as one row per pixel
-    # The reshape fails if the file doesn't hold one class ID per pixel and label set
-    class_ids: np.ndarray = np.reshape(
-        np.frombuffer(
-            buffer=obstore.get(store=release, path=LABELLED_PIXEL_CLASSES_FILE).bytes(),
-            dtype=LABELLED_PIXEL_CLASSES_DTYPE,
-        ),
-        shape=(len(records), label_set_count),
     )
     return LabelledPixels(
         pixels=PixelCounts(
@@ -251,7 +241,7 @@ def read_labelled_pixels(
             ),
             pixel_counts=np.ones(shape=len(records), dtype=np.int64),
         ),
-        class_ids=class_ids,
+        class_ids=records["class_ids"],
     )
 
 

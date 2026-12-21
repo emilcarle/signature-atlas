@@ -36,9 +36,6 @@ from earth_similarity_explorer.settings import (
     CODES_NODATA,
     EMBEDDING_BANDS,
     IMMUTABLE_CACHE_CONTROL,
-    LABELLED_PIXEL_CLASSES_DTYPE,
-    LABELLED_PIXEL_CLASSES_FILE,
-    LABELLED_PIXELS_DTYPE,
     LABELLED_PIXELS_FILE,
     NO_CODE_ID,
     POSITION_DTYPE,
@@ -64,6 +61,7 @@ from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseLabelSet,
     ReleaseMetadata,
+    get_labelled_pixels_dtype,
 )
 
 # The top row of the test area's tile, which selects the pixels (0, 0) and (1, 1)
@@ -258,15 +256,12 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     (release_dir / CLASS_MEANS_BIN_FILE).write_bytes(
         data=class_means.astype(dtype=CLASS_MEANS_DTYPE).tobytes()
     )
-    # The area's three pixels as labelled pixels, and their class IDs (pixels × 1)
+    # The area's three pixels as labelled pixels with their class IDs in the one label
+    # set
     (release_dir / LABELLED_PIXELS_FILE).write_bytes(
         data=np.array(
-            object=[(0, 12), (3, 12), (4, 12)], dtype=LABELLED_PIXELS_DTYPE
-        ).tobytes()
-    )
-    (release_dir / LABELLED_PIXEL_CLASSES_FILE).write_bytes(
-        data=np.array(
-            object=[[1], [1], [0]], dtype=LABELLED_PIXEL_CLASSES_DTYPE
+            object=[(0, 12, [1]), (3, 12, [1]), (4, 12, [0])],
+            dtype=get_labelled_pixels_dtype(label_set_count=1),
         ).tobytes()
     )
 

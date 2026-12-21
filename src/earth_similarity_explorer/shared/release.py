@@ -1,4 +1,4 @@
-"""Release metadata and the signature, which both the pipeline and the API use.
+"""Release file formats and the signature, which both the pipeline and the API use.
 
 A release holds the files that the search API and the web page serve for one area. These
 are the metadata and the labels as JSON files, the codebook, the area statistics, the
@@ -58,6 +58,11 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+)
+
+from earth_similarity_explorer.settings import (
+    LABELLED_PIXEL_CLASSES_DTYPE,
+    LABELLED_PIXELS_DTYPE,
 )
 
 
@@ -193,6 +198,28 @@ class ReleaseLabels(BaseModel):
 
     label_sets: list[ReleaseLabelSet]
     classes: list[ReleaseClass]
+
+
+# LABELLED PIXELS
+def get_labelled_pixels_dtype(label_set_count: int) -> np.dtype:
+    """Get the record that the labelled pixels file holds for each labelled pixel.
+
+    A record holds the pixel's packed ID and inverse length byte, then its class ID in
+    every label set under the field class_ids.
+
+    Args:
+        label_set_count: Number of label sets in the release's labels.
+
+    Returns:
+        The record of one labelled pixel (numpy structured dtype).
+    """
+    # Append one class ID per label set to the fields of LABELLED_PIXELS_DTYPE
+    return np.dtype(
+        [
+            *np.dtype(LABELLED_PIXELS_DTYPE).descr,
+            ("class_ids", LABELLED_PIXEL_CLASSES_DTYPE, (label_set_count,)),
+        ]
+    )
 
 
 # SIGNATURE

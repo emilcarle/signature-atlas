@@ -52,10 +52,7 @@ from earth_similarity_explorer.settings import (
     EVALUATION_CLASSES_FILE,
     EVALUATION_DIR,
     INVERSE_LENGTH_BYTE_MAX,
-    LABELLED_PIXEL_CLASSES_DTYPE,
-    LABELLED_PIXEL_CLASSES_FILE,
     LABELLED_PIXELS_COUNT,
-    LABELLED_PIXELS_DTYPE,
     LABELLED_PIXELS_FILE,
     LABELS_DIR,
     METRICS_FILE,
@@ -72,6 +69,7 @@ from earth_similarity_explorer.shared.release import (
     ReleaseLabels,
     ReleaseLabelSet,
     ReleaseMetadata,
+    get_labelled_pixels_dtype,
     get_signature,
     get_signature_matrix,
 )
@@ -610,27 +608,33 @@ def count_code_pixels(
 # LABELLED PIXELS
 def encode_labelled_pixels(
     codes: np.ndarray,
+    class_ids: np.ndarray,
     stage2_bits: int,
     inverse_lengths: np.ndarray,
     inverse_length_min: float,
     inverse_length_max: float,
 ) -> np.ndarray:
-    """Encode the labelled pixels' codes as the code tiles hold them.
+    """Encode the labelled pixels as records of their codes and their classes.
+
+    A record holds the pixel's codes as a code tile holds them.
 
     Args:
         codes: Stage-1 and stage-2 code of each labelled pixel (uint16 array, 2 ×
             pixels).
+        class_ids: Class ID of each labelled pixel in every label set, or NO_CLASS (int
+            array, pixels × label sets).
         stage2_bits: Number of lowest bits of a packed ID that hold the stage-2 code.
         inverse_lengths: Inverse length of every code pair (float64 array, K1 × K2).
         inverse_length_min: Inverse length that becomes the byte 0.
         inverse_length_max: Inverse length that becomes the largest byte.
 
     Returns:
-        The labelled pixels (structured array of LABELLED_PIXELS_DTYPE, one record per
-        pixel).
+        The labelled pixels (structured array of get_labelled_pixels_dtype, one record
+        per pixel).
     """
     labelled_pixels: np.ndarray = np.empty(
-        shape=codes.shape[1], dtype=LABELLED_PIXELS_DTYPE
+        shape=codes.shape[1],
+        dtype=get_labelled_pixels_dtype(label_set_count=class_ids.shape[1]),
     )
     labelled_pixels["packed_id"] = pack_code_ids(codes=codes, stage2_bits=stage2_bits)
     labelled_pixels["inverse_length_byte"] = get_inverse_length_bytes(
@@ -639,6 +643,7 @@ def encode_labelled_pixels(
         inverse_length_min=inverse_length_min,
         inverse_length_max=inverse_length_max,
     )
+    labelled_pixels["class_ids"] = class_ids
     return labelled_pixels
 
 
@@ -769,21 +774,19 @@ def main() -> None:
     labelled: pd.DataFrame = evaluation_classes.sample(
         n=min(LABELLED_PIXELS_COUNT, len(evaluation_classes)), random_state=RELEASE_SEED
     )
-    # Write their codes as the code tiles hold them
+    # Write their codes as the code tiles hold them, and their class IDs with one per
+    # label set in the labels file's order
     labelled_pixels: np.ndarray = encode_labelled_pixels(
         codes=labelled[["stage1_code", "stage2_code"]].to_numpy().T,
+        class_ids=labelled[
+            [label_set.id for label_set in labels.label_sets]
+        ].to_numpy(),
         stage2_bits=stage2_bits,
         inverse_lengths=inverse_lengths,
         inverse_length_min=inverse_length_min,
         inverse_length_max=inverse_length_max,
     )
     (out_dir / LABELLED_PIXELS_FILE).write_bytes(data=labelled_pixels.tobytes())
-    # Write their class IDs with one column per label set in the labels file's order
-    (out_dir / LABELLED_PIXEL_CLASSES_FILE).write_bytes(
-        data=labelled[[label_set.id for label_set in labels.label_sets]]
-        .to_numpy(dtype=LABELLED_PIXEL_CLASSES_DTYPE)
-        .tobytes()
-    )
 
     # Write the metadata as compact JSON, since it lists every tile of every level
     metadata: ReleaseMetadata = build_metadata(
