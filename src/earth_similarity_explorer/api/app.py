@@ -4,9 +4,8 @@ At start-up the API loads the pinned release of every area. It answers a selecti
 cells, polygons, similar parts and classes with the score of every code and the
 thresholds of the similarity slider. It answers a request for the cloud of a view,
 with or without the query of a search, with the cloud position of every code. It
-answers a request for a class with the score of every code in the class's
-own search, and a request for the information on a pixel with the pixel's most probable
-classes and its signature.
+answers a request for the information on a pixel with the pixel's most probable classes
+and its signature.
 
 Terms of the release are defined in shared.release, those of the query and the scores
 in shared.search, those of the ground share in api.search, those of the slider and the
@@ -69,8 +68,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_SCALE_HEADER,
-    CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
     CLOUD_EXPLAINED_VARIANCE_HEADER,
     CLOUD_MIN_PAIRS,
@@ -349,8 +346,6 @@ app.add_middleware(
         SELECTION_ALPHA_HEADER,
         SLIDER_MARKS_HEADER,
         QUERY_HEADER,
-        CLASS_SCALE_HEADER,
-        CLASS_SIGNATURE_HEADER,
         CLOUD_EXPLAINED_VARIANCE_HEADER,
         CLOUD_CENTRE_HEADER,
         CLOUD_SIMILARITY_UNIT_HEADER,
@@ -1139,68 +1134,6 @@ def cloud(area: str, cloud_view: CloudView) -> Response:
         ),
         level=level,
         query_vector=query_vector,
-    )
-
-
-@app.get(path="/areas/{area}/classes/{key}")
-def class_scores(area: str, key: str, release: str) -> Response:
-    """Score every code of an area in a class's own search.
-
-    The class's own search ranks the area's pixels by the class's signature. The answer
-    may be cached for good, since it depends only on the class and the release.
-
-    \f
-
-    Args:
-        area: ID of a loaded area.
-        key: Key of one of the release's classes.
-        release: Name of the area's pinned release.
-
-    Returns:
-        HTTP response of the type application/octet-stream. Its body holds the score
-        level of every stage-1 code and then of every stage-2 code (little-endian
-        uint16 each). The header CLASS_SCALE_HEADER holds the search's score scale,
-        which turns a similarity that the page decodes back into a score under the
-        class's signature. The header CLASS_SIGNATURE_HEADER lists the 64 values of the
-        class's signature, separated by commas. Both are written so that they read back
-        as exactly the same number.
-
-    Raises:
-        HTTPException: 404 if the area isn't loaded, the release isn't the pinned one or
-            the release has no class with the key.
-    """
-    loaded: LoadedArea = get_area(area=area)
-    check_release(area=area, release=release)
-    class_id: int | None = find_class_id(loaded=loaded, key=key)
-    if class_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown class: {key}"
-        )
-    # Score every code against the class's signature
-    signature: np.ndarray = loaded.class_signatures[class_id]
-    encoded_stage1_scores, encoded_stage2_scores = encode_code_scores(
-        stage1_means=loaded.stage1_means,
-        stage2_codes=loaded.stage2_codes,
-        stage1_score_bound=loaded.metadata.stage1_score_bound,
-        stage2_score_bound=loaded.metadata.stage2_score_bound,
-        query_vector=signature,
-    )
-    return Response(
-        content=encoded_stage1_scores + encoded_stage2_scores,
-        media_type="application/octet-stream",
-        headers={
-            CLASS_SCALE_HEADER: str(
-                get_search_scale(
-                    stage1_means=loaded.stage1_means,
-                    stage2_codes=loaded.stage2_codes,
-                    stage1_score_bound=loaded.metadata.stage1_score_bound,
-                    stage2_score_bound=loaded.metadata.stage2_score_bound,
-                    query_vector=signature,
-                )
-            ),
-            CLASS_SIGNATURE_HEADER: ",".join(str(float(value)) for value in signature),
-            "Cache-Control": IMMUTABLE_CACHE_CONTROL,
-        },
     )
 
 

@@ -134,18 +134,10 @@ Resources:
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
           ResponseHeadersPolicyId: !Ref ReleaseCorsPolicy
         CacheBehaviors:
-          # A class's scores and a pixel's information, cached for as long as the API's
-          # Cache-Control allows. Their URLs name the release, so an answer never changes.
-          # The cache key holds the query string and the Origin header, so an answer
-          # without the page's CORS headers never reaches the page.
-          - PathPattern: /api/areas/*/classes/*
-            TargetOriginId: api
-            ViewerProtocolPolicy: https-only
-            AllowedMethods: [GET, HEAD]
-            CachedMethods: [GET, HEAD]
-            CachePolicyId: !Ref ApiCachePolicy
-            # AWS's managed policy AllViewerExceptHostHeader
-            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          # A pixel's information, cached for as long as the API's Cache-Control allows.
+          # Its URL names the release, so an answer never changes. The cache key holds
+          # the query string and the Origin header, so an answer without the page's CORS
+          # headers never reaches the page.
           - PathPattern: /api/areas/*/pixel-info
             TargetOriginId: api
             ViewerProtocolPolicy: https-only

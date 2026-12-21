@@ -21,8 +21,6 @@ from earth_similarity_explorer.settings import (
     AREA_STATISTICS_BIN_FILE,
     AREA_STATISTICS_DTYPE,
     BODY_HASH_HEADER,
-    CLASS_SCALE_HEADER,
-    CLASS_SIGNATURE_HEADER,
     CLOUD_CENTRE_HEADER,
     CLOUD_EXPLAINED_VARIANCE_HEADER,
     CLOUD_SIMILARITY_UNIT_HEADER,
@@ -333,8 +331,6 @@ def test_the_site_may_send_searches_with_the_body_hash_and_read_their_headers(
         SELECTION_ALPHA_HEADER,
         SLIDER_MARKS_HEADER,
         QUERY_HEADER,
-        CLASS_SCALE_HEADER,
-        CLASS_SIGNATURE_HEADER,
         CLOUD_EXPLAINED_VARIANCE_HEADER,
         CLOUD_CENTRE_HEADER,
         CLOUD_SIMILARITY_UNIT_HEADER,
@@ -964,55 +960,3 @@ def test_pixel_info_gives_no_signature_for_a_pixel_near_the_area_mean(
 
     assert response.json()["signature"] is None
     assert len(response.json()["classes"]) == 2
-
-
-def test_class_scores_rank_the_codes_by_the_class_signature_with_its_score_scale(
-    client: TestClient,
-) -> None:
-    """A class sends its signature, its scaled scores and the score scale."""
-    response: Response = client.get(
-        url="/areas/test/classes/test-set:R", params={"release": "v1"}
-    )
-
-    # R's signature points north-east, so its scores reach only 1/√2 of the bounds and
-    # the search stretches them by √2
-    scores: np.ndarray = np.frombuffer(buffer=response.content, dtype=SCORE_DTYPE)
-    np.testing.assert_allclose(
-        actual=decode_scores(encoded_scores=scores[:3].tobytes(), score_bound=1.0),
-        desired=[1.0, 1.0, -1.0],
-        atol=1e-4,
-    )
-    np.testing.assert_allclose(
-        actual=decode_scores(encoded_scores=scores[3:].tobytes(), score_bound=0.1),
-        desired=[0.1, 0.1],
-        atol=1e-5,
-    )
-    assert float(response.headers[CLASS_SCALE_HEADER]) == pytest.approx(
-        expected=np.sqrt(2)
-    )
-    # The covariance I keeps R's signature along its mean, north-east
-    np.testing.assert_allclose(
-        actual=np.array(
-            object=response.headers[CLASS_SIGNATURE_HEADER].split(","), dtype=float
-        ),
-        desired=NORTH_EAST,
-        atol=1e-12,
-    )
-    assert response.headers["Cache-Control"] == IMMUTABLE_CACHE_CONTROL
-
-
-@pytest.mark.parametrize(
-    argnames=("url", "release"),
-    argvalues=[
-        ("/areas/other/classes/test-set:R", "v1"),
-        ("/areas/test/classes/test-set:R", "v0"),
-        ("/areas/test/classes/test-set:X", "v1"),
-    ],
-)
-def test_class_scores_refuse_unknown_areas_releases_and_classes(
-    client: TestClient, url: str, release: str
-) -> None:
-    """Class scores exist only for the pinned release's classes."""
-    response: Response = client.get(url=url, params={"release": release})
-
-    assert response.status_code == 404

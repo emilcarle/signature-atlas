@@ -268,17 +268,14 @@ SELECTION_MAX_CLASSES: int = SHARED_SETTINGS["SELECTION_MAX_CLASSES"]
 SLIDER_STEPS: int = SHARED_SETTINGS["SLIDER_STEPS"]
 # Response headers that name the pyramid level a selection was read at, the pixels and
 # part weight of each part of a selection (JSON), the alpha of its signature, the class
-# marks of a search, the query of a search, the score scale and signature of a class's
-# own search, the share of a selection's variance along each of its cloud's
-# three axes, the cloud's centre along them, and the page's similarity per unit along a
-# query's axis (lists separated by commas).
+# marks of a search, the query of a search, the share of a selection's variance along
+# each of its cloud's three axes, the cloud's centre along them, and the page's
+# similarity per unit along a query's axis (lists separated by commas).
 SELECTION_LEVEL_HEADER: str = SHARED_SETTINGS["SELECTION_LEVEL_HEADER"]
 SELECTION_PARTS_HEADER: str = SHARED_SETTINGS["SELECTION_PARTS_HEADER"]
 SELECTION_ALPHA_HEADER: str = SHARED_SETTINGS["SELECTION_ALPHA_HEADER"]
 SLIDER_MARKS_HEADER: str = SHARED_SETTINGS["SLIDER_MARKS_HEADER"]
 QUERY_HEADER: str = SHARED_SETTINGS["QUERY_HEADER"]
-CLASS_SCALE_HEADER: str = SHARED_SETTINGS["CLASS_SCALE_HEADER"]
-CLASS_SIGNATURE_HEADER: str = SHARED_SETTINGS["CLASS_SIGNATURE_HEADER"]
 CLOUD_EXPLAINED_VARIANCE_HEADER: str = SHARED_SETTINGS[
     "CLOUD_EXPLAINED_VARIANCE_HEADER"
 ]
