@@ -1,10 +1,10 @@
 import type { Viewport } from "@deck.gl/core";
-import { fetchCloud } from "./api";
 import { type App, getLabelClass, getSetName } from "./app";
 import { buildClassTable, type ClassTable, loadClassScores } from "./classes";
-import { getCloudPlace } from "./cloud";
+import { getCloudPlaces } from "./cloud";
 import { buildCloudPoints, type CloudPoints, chooseCloudLevel } from "./points";
-import { buildSelectionPolygons, getBoundsRing } from "./selection";
+import { fetchAreaCloud } from "./release";
+import { getBoundsRing } from "./selection";
 import { AREA_ID, INTRO_SIGNATURES } from "./settings";
 
 /** A signature that the intro cycles through, with what its label shows. */
@@ -144,45 +144,33 @@ export async function loadIntroPixels(app: App): Promise<IntroPixels> {
   const { metadata } = app;
   const ring = getBoundsRing(app.rasterBounds);
   const level = chooseCloudLevel(metadata, ring);
-  // Load the pixels, their places in the cloud and the signatures' searches at once
-  const [points, cloud, loads] = await Promise.all([
+  // Load the pixels, the codes' places in the area's cloud and the signatures'
+  // searches at once, all from the release
+  const [points, cloudPositions, loads] = await Promise.all([
     buildCloudPoints(metadata, app.projection, AREA_ID, ring, level),
-    fetchCloud(
-      AREA_ID,
-      buildSelectionPolygons([ring], metadata),
-      null,
-      metadata,
-    ),
+    fetchAreaCloud(AREA_ID),
     Promise.allSettled(
-      INTRO_SIGNATURES.map((key) => loadClassScores(AREA_ID, key, metadata)),
+      INTRO_SIGNATURES.map((key) => loadClassScores(app, key)),
     ),
   ]);
   // Place each pixel along the cloud's axes, in units of the cloud's half width
-  const cloudPlaces = new Float32Array(3 * points.count);
-  for (let pixel = 0; pixel < points.count; pixel++) {
-    cloudPlaces.set(
-      getCloudPlace(
-        cloud.positions,
-        metadata.stage1_codes,
-        points,
-        pixel,
-        cloud.centre,
-        1,
-      ),
-      3 * pixel,
-    );
-  }
-  // Keep the signatures that loaded with their 64 values
+  const cloudPlaces = getCloudPlaces(
+    cloudPositions,
+    metadata.stage1_codes,
+    points,
+    metadata.cloud_centre,
+    1,
+  );
+  // Keep the signatures whose searches loaded
   const loaded = INTRO_SIGNATURES.flatMap((key, i) => {
     const load = loads[i];
-    return load.status === "fulfilled" && load.value.signature
-      ? [{ key, scores: load.value, signature: load.value.signature }]
-      : [];
+    return load.status === "fulfilled" ? [{ key, scores: load.value }] : [];
   });
   // Set each signature's bit on the pixels that its search lights
   const litBits = new Float32Array(points.count);
-  const signatures = loaded.map(({ key, scores, signature }, bit) => {
+  const signatures = loaded.map(({ key, scores }, bit) => {
     const labelClass = getLabelClass(app, key);
+    const { signature } = labelClass;
     const lit = findLitPixels(
       points,
       buildClassTable(labelClass, scores, 0, metadata),

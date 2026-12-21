@@ -1,9 +1,13 @@
-import pLimit from "p-limit";
-import { type ClassScores, fetchClassScores } from "./api";
-import type { LabelClass, ReleaseMetadata } from "./release";
+import type { Scores } from "./api";
+import type { App } from "./app";
 import {
+  fetchClassScores,
+  type LabelClass,
+  type ReleaseMetadata,
+} from "./release";
+import {
+  AREA_ID,
   CLASS_CURVE_STEPS,
-  CLASS_LOADS_AT_ONCE,
   MAX_SHOWN_CLASSES,
   NO_CLASS,
   NO_CODE_ID,
@@ -21,20 +25,19 @@ export type ClassTable = {
   curve: Float32Array;
 };
 
-const loads = new Map<string, Promise<ClassScores>>();
-const classLoads = pLimit(CLASS_LOADS_AT_ONCE);
+const loads = new Map<string, Promise<Scores>>();
 
-/** Load a class's own search once, at most CLASS_LOADS_AT_ONCE classes at a time. */
-export function loadClassScores(
-  area: string,
-  key: string,
-  metadata: ReleaseMetadata,
-): Promise<ClassScores> {
+/** Load the score levels of a class's own search once, from the release. */
+export function loadClassScores(app: App, key: string): Promise<Scores> {
   const cached = loads.get(key);
   if (cached) {
     return cached;
   }
-  const load = classLoads(() => fetchClassScores(area, key, metadata));
+  // A class's ID is its position in the labels, which names its file of scores
+  const classId = app.labels.classes.findIndex(
+    (labelClass) => labelClass.key === key,
+  );
+  const load = fetchClassScores(AREA_ID, classId, app.metadata);
   // Forget a failed load, so the next request tries again
   load.catch(() => loads.delete(key));
   loads.set(key, load);
@@ -87,7 +90,7 @@ function decodeClassScores(
 /** Build a shown class's table, with its decoded scores and its curve at even steps. */
 export function buildClassTable(
   labelClass: LabelClass,
-  scores: ClassScores,
+  scores: Scores,
   slot: number,
   metadata: ReleaseMetadata,
 ): ClassTable {
@@ -103,14 +106,14 @@ export function buildClassTable(
   return {
     slot,
     stage1: decodeClassScores(
-      scores.scores.stage1,
+      scores.stage1,
       metadata.stage1_score_bound,
-      scores.scale,
+      labelClass.score_scale,
     ),
     stage2: decodeClassScores(
-      scores.scores.stage2,
+      scores.stage2,
       metadata.stage2_score_bound,
-      scores.scale,
+      labelClass.score_scale,
     ),
     curveBottom,
     curveTop,

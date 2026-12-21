@@ -6,7 +6,6 @@ import { type Bounds, frameViewState } from "./scene";
 import { runSearch } from "./search";
 import { findPolygonProblem, getCellRing, getRingBounds } from "./selection";
 import {
-  AREA_ID,
   CELLS_BIT,
   FLIGHT_FILL_SHARE,
   FLIGHT_S,
@@ -84,7 +83,7 @@ export async function addClass(app: App, key: string): Promise<void> {
     return;
   }
   try {
-    const scores = await loadClassScores(AREA_ID, key, app.metadata);
+    const scores = await loadClassScores(app, key);
     if (
       app.classes.length < SELECTION_MAX_CLASSES &&
       !app.classes.some((selected) => selected.key === key)

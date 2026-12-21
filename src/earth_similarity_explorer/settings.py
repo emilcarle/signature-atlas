@@ -65,9 +65,7 @@ AREA_STATISTICS_BIN_FILE: str = "area_statistics.bin"
 CODE_PIXEL_COUNTS_FILE: str = "code_pixel_counts.bin"
 RELEASE_LABELS_FILE: str = "labels.json"
 LABELLED_PIXELS_FILE: str = "labelled_pixels.bin"
-AREA_CLOUD_FILE: str = "area_cloud.bin"
 CODE_TILES_DIR: str = "codes"
-CLASS_SCORES_DIR: str = "class_scores"
 
 
 # ALPHAEARTH EMBEDDINGS AND THEIR EXPORT
@@ -242,6 +240,10 @@ IMMUTABLE_CACHE_CONTROL: str = "public, max-age=31536000, immutable"
 SHARED_SETTINGS: dict[str, Any] = json.loads(
     s=(Path(__file__).parent / "shared_settings.json").read_text(encoding="utf-8")
 )
+# The release's folder of class scores and its file of the area cloud, which the page
+# reads
+CLASS_SCORES_DIR: str = SHARED_SETTINGS["CLASS_SCORES_DIR"]
+AREA_CLOUD_FILE: str = SHARED_SETTINGS["AREA_CLOUD_FILE"]
 # Code tiles pack a pixel's stage-1 and stage-2 code into one ID of this many bits (R,
 # G, B), split between the two stages by the codebook. The largest ID marks pixels
 # outside the area.

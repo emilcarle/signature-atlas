@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { ClassScores } from "../src/api";
+import type { Scores } from "../src/api";
 import {
   assignClassSlots,
   buildClassTable,
@@ -24,6 +24,8 @@ function buildClass(
     threshold: 0,
     curve_scores: scores,
     curve_probabilities: probabilities,
+    signature: [],
+    score_scale: 1,
   };
 }
 
@@ -49,13 +51,9 @@ test("each pixel takes the slot of its most probable class and that class's prob
   } as ReleaseMetadata;
   const levelOf = (score: number) =>
     Math.round(((score + 1) / 2) * SCORE_LEVEL_MAX);
-  const buildScores = (stage1: number[]): ClassScores => ({
-    scores: {
-      stage1: Uint16Array.from(stage1, levelOf),
-      stage2: Uint16Array.from([levelOf(0)]),
-    },
-    scale: 1,
-    signature: null,
+  const buildScores = (stage1: number[]): Scores => ({
+    stage1: Uint16Array.from(stage1, levelOf),
+    stage2: Uint16Array.from([levelOf(0)]),
   });
   // The probability rises from 0 to 1 between the scores -1 and 1
   const curve = buildClass([-1, 1], [0, 1]);

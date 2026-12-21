@@ -3,8 +3,6 @@ import type { SelectionPolygons } from "./selection";
 import {
   API_URL,
   BODY_HASH_HEADER,
-  CLASS_SCALE_HEADER,
-  CLASS_SIGNATURE_HEADER,
   CLOUD_CENTRE_HEADER,
   CLOUD_EXPLAINED_VARIANCE_HEADER,
   CLOUD_SIMILARITY_UNIT_HEADER,
@@ -72,12 +70,6 @@ export type CloudResult = {
   classes: CloudClass[];
 };
 
-export type ClassScores = {
-  scores: Scores;
-  scale: number;
-  signature: number[] | null;
-};
-
 export type PixelClass = {
   key: string;
   probability: number;
@@ -91,14 +83,6 @@ export type PixelInfo = {
 
 function readNumbers(response: Response, header: string): number[] {
   return (response.headers.get(header) ?? "").split(",").map(Number);
-}
-
-/** Read a list of numbers from a header, or null if an older cached answer lacks it. */
-function readOptionalNumbers(
-  response: Response,
-  header: string,
-): number[] | null {
-  return response.headers.has(header) ? readNumbers(response, header) : null;
 }
 
 async function hashBody(body: string): Promise<string> {
@@ -150,7 +134,11 @@ function post(path: string, body: unknown): Promise<Response> {
   });
 }
 
-function readScores(buffer: ArrayBuffer, release: ReleaseMetadata): Scores {
+/** Split the score levels at the start of a buffer into the two stages' codes. */
+export function readScores(
+  buffer: ArrayBuffer,
+  release: ReleaseMetadata,
+): Scores {
   const levels = new Uint16Array(
     buffer,
     0,
@@ -236,21 +224,6 @@ export async function fetchCloud(
 ): Promise<CloudResult> {
   const response = await post(`/areas/${area}/cloud`, { view, query });
   return readCloudResult(response, release);
-}
-
-export async function fetchClassScores(
-  area: string,
-  key: string,
-  release: ReleaseMetadata,
-): Promise<ClassScores> {
-  const response = await request(
-    `/areas/${area}/classes/${encodeURIComponent(key)}?release=${PINNED_RELEASES[area]}`,
-  );
-  return {
-    scores: readScores(await response.arrayBuffer(), release),
-    scale: Number(response.headers.get(CLASS_SCALE_HEADER)),
-    signature: readOptionalNumbers(response, CLASS_SIGNATURE_HEADER),
-  };
 }
 
 export async function fetchPixelInfo(

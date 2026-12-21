@@ -1,12 +1,6 @@
 import type { Layer, OrbitViewState, Viewport } from "@deck.gl/core";
 import type { Device, Texture } from "@luma.gl/core";
-import type {
-  ClassScores,
-  CloudResult,
-  Scores,
-  SelectionParts,
-  SliderTable,
-} from "./api";
+import type { CloudResult, Scores, SelectionParts, SliderTable } from "./api";
 import type { TileCache } from "./cache";
 import type { ClassTable } from "./classes";
 import type { CloudData } from "./cloudLayers";
@@ -40,7 +34,7 @@ export type PreviousSearch = {
 
 export type SelectedClass = {
   key: string;
-  scores: ClassScores;
+  scores: Scores;
 };
 
 /** A clicked cell with the codes and inverse length of its pixel. */
